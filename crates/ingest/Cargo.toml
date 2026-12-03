@@ -7,3 +7,21 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+reqwest.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync"] }
+tokio-postgres.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+rust_decimal.workspace = true
+
+[dev-dependencies]
+wiremock.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "test-util"] }
+rust_decimal_macros.workspace = true
+dotenvy.workspace = true
+wws-db = { path = "../db" }

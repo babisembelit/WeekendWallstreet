@@ -11,6 +11,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
+chrono-tz = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 rust_decimal_macros = "1"
@@ -22,6 +23,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 sha2 = "0.10"
 thiserror = "2"
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query", "http2"] }
+wiremock = "0.6"
 dotenvy = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

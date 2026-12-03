@@ -36,4 +36,6 @@ jobs:
         if: steps.db.outputs.available == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: cargo test -p wws-db --test schema -- --ignored
+        run: |
+          cargo test -p wws-db --test schema -- --ignored
+          cargo test -p wws-ingest --test pg_sink -- --ignored

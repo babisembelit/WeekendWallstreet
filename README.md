@@ -20,10 +20,10 @@ Monday open. Misses included.
 | Crate | Path | Purpose |
 |---|---|---|
 | `wws-core` | `crates/core` | Gap, skill and trust math; weekend windows. Pure, offline-tested. |
-| `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients |
+| `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients: raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws migrate \| backtest \| forecast \| score \| replay` |
+| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| backtest \| forecast \| score \| replay` |
 
 ## Setup
 
@@ -33,6 +33,13 @@ cargo build
 cargo test
 cargo run -p wws-cli -- --help
 cargo run -p wws-cli -- migrate        # create or upgrade the schema in DATABASE_URL
+cargo run -p wws-cli -- seed-registry  # load data/xstocks.json into stocks and pools
+```
+
+Live check of both API clients (keeps responses in memory, writes nothing):
+
+```bash
+cargo run -p wws-ingest --example smoke
 ```
 
 Database integration test (runs in a throwaway schema, needs `DATABASE_URL`):

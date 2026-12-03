@@ -11,6 +11,8 @@ name = "wws"
 path = "src/main.rs"
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
 wws-db = { path = "../db" }
 anyhow.workspace = true
 chrono.workspace = true

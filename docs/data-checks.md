@@ -49,6 +49,8 @@ Mapping by hand isn't needed, because the coin endpoint (F-1) has the mints.
 | ≥ 40 weekends and ≥ 24 h | 18 |
 | ≥ 60 weekends and ≥ 48 h | 7 |
 
+**Note:** this depth check asked for `token=base`, which is fine for counting candles. For prices, the clients ask for the stock's own mint (`token=<mint>`), because in some pools the xStock is the quote token (for example `SI / NVDAx`).
+
 So a meaningful backtest covers about **20–26 stocks**. The rest have too few weekends, or trades too sparse, to score. The trust gates (Q-10 to Q-12) set the real cut.
 
 Stocks with at least 20 weekends and a median of at least 12 swap-hours per weekend. Each row uses the pool with the most weekends:

@@ -4,6 +4,7 @@
 //! website uses the same client through Hyperdrive inside the Worker.
 
 mod migrate;
+pub mod registry;
 
 pub use migrate::{migrate, Applied, MIGRATIONS};
 pub use tokio_postgres::Client;
