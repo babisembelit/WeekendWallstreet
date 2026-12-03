@@ -1,0 +1,9 @@
+[package]
+name = "wws-ingest"
+description = "CoinGecko and Massive API clients. Stores the raw body before parsing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]

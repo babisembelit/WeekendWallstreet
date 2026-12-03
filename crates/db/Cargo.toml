@@ -1,0 +1,9 @@
+[package]
+name = "wws-db"
+description = "Neon Postgres schema and queries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]

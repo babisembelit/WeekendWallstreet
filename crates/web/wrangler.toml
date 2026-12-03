@@ -1,0 +1,14 @@
+# Cloudflare Worker for the Weekend Wall Street website (Q-23 probe for now).
+name = "weekend-wall-street"
+main = "build/index.js"
+compatibility_date = "2026-11-01"
+
+[build]
+command = "cargo install -q worker-build@^0.9 && worker-build --release"
+
+# Create with: npx wrangler hyperdrive create wws-neon --connection-string="$DATABASE_URL"
+# then paste the returned id here. For `wrangler dev`, set
+# CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB to the Neon URL (kept out of this file).
+[[hyperdrive]]
+binding = "DB"
+id = "REPLACE_WITH_HYPERDRIVE_ID"

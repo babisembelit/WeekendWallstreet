@@ -1,0 +1,22 @@
+/target
+**/*.rs.bk
+
+# Secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Cloudflare Workers / wrangler
+.wrangler/
+/crates/web/build/
+node_modules/
+
+# Local outputs
+/reports/
+*.log
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

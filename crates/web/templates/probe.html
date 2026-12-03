@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weekend Wall Street: Worker probe</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+    dt { font-weight: 600; } dd { margin: 0 0 .75rem; font-family: ui-monospace, monospace; }
+    .err { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>Weekend Wall Street</h1>
+  <p>Q-23 probe: Axum on Cloudflare Workers, Askama page, one row from Neon through Hyperdrive.</p>
+  {% match probe %}
+  {% when Ok(p) %}
+  <dl>
+    <dt>Database</dt><dd>{{ p.database }}</dd>
+    <dt>Server</dt><dd>{{ p.server_version }}</dd>
+    <dt>Server time</dt><dd>{{ p.server_time }}</dd>
+  </dl>
+  {% when Err(e) %}
+  <p class="err">Database read failed: {{ e }}</p>
+  {% endmatch %}
+</body>
+</html>
