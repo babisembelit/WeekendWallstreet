@@ -8,6 +8,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use rust_decimal::Decimal;
+use serde::Serialize;
 
 /// One hourly candle in USD for the stock's token; `at` is the candle start.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,7 +79,7 @@ impl Default for PriceRule {
 }
 
 /// One pool's view at t.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PoolPrice {
     pub pool: String,
     pub price: Decimal,
@@ -88,7 +89,7 @@ pub struct PoolPrice {
     pub volume_usd: Decimal,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PricePoint {
     pub at: DateTime<Utc>,
     pub price: Decimal,

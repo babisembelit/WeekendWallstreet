@@ -3,6 +3,7 @@
 //! Q-22 (answered 3 Dec): rust-postgres (`tokio-postgres`) everywhere. The
 //! website uses the same client through Hyperdrive inside the Worker.
 
+pub mod market;
 mod migrate;
 pub mod registry;
 

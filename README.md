@@ -23,7 +23,7 @@ Monday open. Misses included.
 | `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients: raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| check-calendar \| backtest \| forecast \| score \| replay` |
+| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| check-calendar \| backtest fetch\|run\|record-fixture \| replay \| forecast \| score` |
 
 ## Setup
 
@@ -106,6 +106,31 @@ npx wrangler deploy
 - **Trust gates:** weekend volume, hours with swaps, pool depth (live only),
   disagreement between pools, staleness. Any failure labels the stock Noise.
   Floors are placeholders until the backtest sets them.
+
+## Backtest and replay
+
+```bash
+# 1. Bring stored data up to date (incremental; every response is kept in raw_responses).
+#    CoinGecko: deepest 3 pools per stock plus the oldest. Massive: about 13 s per ticker.
+cargo run -p wws-cli -- backtest fetch                 # all 107 in-scope stocks
+cargo run -p wws-cli -- backtest fetch --symbols NVDAX SPYX
+
+# 2. Forecast and score every completed weekend since launch, from stored data only.
+#    Every Q-10 to Q-12 choice and trust floor is a flag (see --help).
+cargo run -p wws-cli -- backtest run --cutoff 18:00 --price vwap:3 --pools median
+cargo run -p wws-cli -- backtest run --write           # also replace the stored backtest rows
+
+# 3. One weekend, from stored data (pass the last session before the weekend).
+cargo run -p wws-cli -- replay --weekend 2026-11-20
+```
+
+`backtest run` writes a JSON report to `reports/backtest/` (git-ignored).
+
+The golden test (`crates/cli/tests/replay_golden.rs`) runs one recorded weekend
+(NVDAx and SPYx, 20–23 Nov 2026) through a mock server. Its forecasts, labels and
+scores must match the stored snapshot exactly. If the method changes on purpose,
+re-record with `wws backtest record-fixture --weekend <date> --symbols ...`. Then
+review the diff with `cargo insta review`.
 
 ## Demo weekend rule
 

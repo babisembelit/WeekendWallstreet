@@ -7,8 +7,14 @@ use tokio_postgres::Client;
 use crate::{Error, Result};
 
 /// (version, name, sql), in order. Add new files here; never edit applied ones.
-pub const MIGRATIONS: &[(i32, &str, &str)] =
-    &[(1, "init", include_str!("../../../migrations/0001_init.sql"))];
+pub const MIGRATIONS: &[(i32, &str, &str)] = &[
+    (1, "init", include_str!("../../../migrations/0001_init.sql")),
+    (
+        2,
+        "pool_reserve",
+        include_str!("../../../migrations/0002_pool_reserve.sql"),
+    ),
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Applied {

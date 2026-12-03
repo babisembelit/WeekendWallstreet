@@ -31,18 +31,60 @@ enum Command {
         #[arg(long, default_value = "data/xstocks.json")]
         file: std::path::PathBuf,
     },
-    /// Run every weekend from 1 July 2025 and write floors, threshold and skill to a report.
-    Backtest,
+    /// Fetch data for, and run, the backtest over every completed weekend since launch.
+    Backtest {
+        #[command(subcommand)]
+        action: BacktestAction,
+    },
     /// At the Sunday cutoff: compute implied gaps, apply trust gates, freeze the forecast.
     Forecast,
     /// After Monday's close: pull the Monday open and score the frozen forecast.
     Score,
-    /// Rebuild one weekend from raw_responses and print forecasts and scores.
+    /// Rebuild one weekend from stored data and print forecasts and scores.
     Replay {
-        /// Friday date of the weekend, e.g. 2026-11-28
+        /// Last session before the weekend (usually the Friday), e.g. 2026-11-27.
         #[arg(long)]
         weekend: NaiveDate,
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
     },
+}
+
+#[derive(Subcommand)]
+enum BacktestAction {
+    /// Bring candles (CoinGecko) and daily bars (Massive) up to date. Incremental:
+    /// only what isn't stored yet is fetched, and every response is kept.
+    Fetch {
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
+    },
+    /// Forecast and score every completed weekend from stored data. No API calls.
+    Run {
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
+        /// Replace the stored backtest forecasts and results with this run.
+        #[arg(long)]
+        write: bool,
+        /// Where to write the JSON report (default: reports/backtest/run-<time>.json).
+        #[arg(long)]
+        json: Option<std::path::PathBuf>,
+    },
+    /// Record one weekend's API responses (live, nothing written to Neon) as a
+    /// fixture for the offline golden replay test.
+    RecordFixture {
+        /// Last session before the weekend, e.g. 2026-11-27.
+        #[arg(long)]
+        weekend: NaiveDate,
+        #[arg(long, default_value = "crates/cli/tests/fixtures/replay.json")]
+        out: std::path::PathBuf,
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
+    },
+}
+
+async fn db() -> Result<wws_db::Client> {
+    let url = std::env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
+    Ok(wws_db::connect(&url).await?)
 }
 
 #[tokio::main]
@@ -67,11 +109,53 @@ async fn main() -> Result<()> {
         }
         Command::CheckCalendar { ticker, from, to } => check_calendar(&ticker, from, to).await,
         Command::SeedRegistry { file } => seed_registry(&file).await,
-        Command::Backtest => bail!("backtest: not implemented yet (step 12)"),
+        Command::Backtest {
+            action: BacktestAction::Fetch { params },
+        } => {
+            let client = db().await?;
+            let s = wws_jobs::backtest::fetch(&client, &params).await?;
+            println!(
+                "pools fetched: {}, candles added: {}, tickers fetched: {}, bars added: {}",
+                s.pools, s.candles_added, s.tickers, s.bars_added
+            );
+            for f in &s.failures {
+                println!("  failed: {f}");
+            }
+            Ok(())
+        }
+        Command::Backtest {
+            action:
+                BacktestAction::Run {
+                    params,
+                    write,
+                    json,
+                },
+        } => {
+            let mut client = db().await?;
+            let r = wws_jobs::backtest::run(&mut client, &params, write, json).await?;
+            wws_jobs::backtest::print_report(&r);
+            Ok(())
+        }
+        Command::Backtest {
+            action:
+                BacktestAction::RecordFixture {
+                    weekend,
+                    out,
+                    params,
+                },
+        } => {
+            let client = db().await?;
+            let n = wws_jobs::backtest::record_fixture(&client, &params, weekend, &out).await?;
+            println!("recorded {n} responses to {}", out.display());
+            Ok(())
+        }
         Command::Forecast => bail!("forecast: not implemented yet"),
         Command::Score => bail!("score: not implemented yet"),
-        Command::Replay { weekend } => {
-            bail!("replay --weekend {weekend}: not implemented yet (step 12)")
+        Command::Replay { weekend, params } => {
+            let client = db().await?;
+            let out = wws_jobs::backtest::replay(&client, &params, weekend).await?;
+            wws_jobs::backtest::print_replay(&out);
+            Ok(())
         }
     }
 }
@@ -101,6 +185,8 @@ struct RegistryPool {
     name: Option<String>,
     dex: Option<String>,
     quote_token: Option<String>,
+    base_token: Option<String>,
+    reserve_usd: Option<serde_json::Number>,
     pool_created_at: Option<String>,
 }
 
@@ -132,6 +218,8 @@ async fn seed_registry(file: &std::path::Path) -> Result<()> {
                         name: p.name.as_deref(),
                         dex: p.dex.as_deref(),
                         quote_token: p.quote_token.as_deref(),
+                        base_token: p.base_token.as_deref(),
+                        reserve_usd: p.reserve_usd.as_ref().map(|n| n.to_string()),
                         created_at: p.pool_created_at.as_deref(),
                     })
                     .collect(),

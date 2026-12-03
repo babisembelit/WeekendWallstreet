@@ -12,6 +12,9 @@
 /crates/web/build/
 node_modules/
 
+# Private planning docs (PRD/TRD/TDD); never pushed
+/docs/private/
+
 # Local outputs
 /reports/
 *.log

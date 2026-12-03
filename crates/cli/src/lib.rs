@@ -1,0 +1,6 @@
+//! Library side of the `wws` jobs, so tests can drive them.
+
+pub mod backtest;
+pub mod data;
+pub mod engine;
+pub mod fixture;

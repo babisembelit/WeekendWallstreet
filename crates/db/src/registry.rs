@@ -24,6 +24,9 @@ pub struct PoolRow<'a> {
     pub name: Option<&'a str>,
     pub dex: Option<&'a str>,
     pub quote_token: Option<&'a str>,
+    pub base_token: Option<&'a str>,
+    /// Text so the registry's float survives exactly; cast in SQL.
+    pub reserve_usd: Option<String>,
     /// RFC 3339 text; cast in SQL.
     pub created_at: Option<&'a str>,
 }
@@ -55,6 +58,7 @@ pub async fn seed_registry(
     let mut shared = 0;
     let (mut p_sym, mut p_addr, mut p_name, mut p_dex, mut p_quote, mut p_created) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut p_base, mut p_reserve) = (vec![], vec![]);
     for (s, pools) in stocks {
         for p in pools {
             if !seen.insert(p.address) {
@@ -67,6 +71,8 @@ pub async fn seed_registry(
             p_dex.push(p.dex);
             p_quote.push(p.quote_token);
             p_created.push(p.created_at);
+            p_base.push(p.base_token);
+            p_reserve.push(p.reserve_usd.as_deref());
         }
     }
 
@@ -87,17 +93,24 @@ pub async fn seed_registry(
         .await?;
     let n_pools = tx
         .execute(
-            "insert into pools (stock_id, pool_address, name, dex, quote_token, pool_created_at)
-             select s.id, p.addr, p.name, p.dex, p.quote, p.created::timestamptz
-             from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
-                  as p(sym, addr, name, dex, quote, created)
+            "insert into pools (stock_id, pool_address, name, dex, quote_token, pool_created_at,
+                                base_token, reserve_usd)
+             select s.id, p.addr, p.name, p.dex, p.quote, p.created::timestamptz,
+                    p.base, p.reserve::numeric
+             from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+                         $7::text[], $8::text[])
+                  as p(sym, addr, name, dex, quote, created, base, reserve)
              join stocks s on s.symbol = p.sym
              on conflict (pool_address) do update set
                  name = excluded.name, dex = excluded.dex,
                  quote_token = excluded.quote_token,
-                 pool_created_at = excluded.pool_created_at
+                 pool_created_at = excluded.pool_created_at,
+                 base_token = excluded.base_token,
+                 reserve_usd = excluded.reserve_usd
              where pools.stock_id = excluded.stock_id",
-            &[&p_sym, &p_addr, &p_name, &p_dex, &p_quote, &p_created],
+            &[
+                &p_sym, &p_addr, &p_name, &p_dex, &p_quote, &p_created, &p_base, &p_reserve,
+            ],
         )
         .await?;
     tx.commit().await?;
