@@ -21,9 +21,9 @@ Monday open. Misses included.
 |---|---|---|
 | `wws-core` | `crates/core` | Gap, skill and trust math; weekend windows. Pure, offline-tested. |
 | `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients |
-| `wws-db` | `crates/db` | Schema and queries (`/migrations`) |
+| `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws backtest \| forecast \| score \| replay` |
+| `wws-cli` | `crates/cli` | `wws migrate \| backtest \| forecast \| score \| replay` |
 
 ## Setup
 
@@ -32,7 +32,29 @@ cp .env.example .env   # fill in keys
 cargo build
 cargo test
 cargo run -p wws-cli -- --help
+cargo run -p wws-cli -- migrate        # create or upgrade the schema in DATABASE_URL
 ```
+
+Database integration test (runs in a throwaway schema, needs `DATABASE_URL`):
+
+```bash
+cargo test -p wws-db --test schema -- --ignored
+```
+
+## Database
+
+Nine tables (see `migrations/0001_init.sql`): `stocks`, `pools`, `raw_responses`,
+`pool_snapshots`, `equity_bars`, `weekends`, `forecasts`, `results`, `calls`.
+
+- **Live forecasts are immutable once published (N-1).** A trigger rejects updating,
+  deleting or truncating them, and rejects a live forecast published at or after the
+  Monday open it predicts.
+- **Backtest forecasts** (`kind = 'backtest'`) are not frozen before the open and can be
+  recomputed. The demo labels them "backtested".
+- **`raw_responses` is append-only**, so every score traces back to the API responses
+  behind it.
+- **Migrations are forward-only.** Add a new numbered file and list it in
+  `crates/db/src/migrate.rs`; editing an applied file is caught by its checksum.
 
 Replay one weekend:
 

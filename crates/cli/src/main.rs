@@ -1,6 +1,6 @@
 //! `wws`: the only code that calls CoinGecko or Massive and the only code that writes to the database.
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 
@@ -13,6 +13,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Apply pending database migrations (uses DATABASE_URL).
+    Migrate,
     /// Run every weekend from 1 July 2025 and write floors, threshold and skill to a report.
     Backtest,
     /// At the Sunday cutoff: compute implied gaps, apply trust gates, freeze the forecast.
@@ -35,6 +37,18 @@ async fn main() -> Result<()> {
         .init();
 
     match Cli::parse().command {
+        Command::Migrate => {
+            let url = std::env::var("DATABASE_URL").context("DATABASE_URL is not set")?;
+            let mut client = wws_db::connect(&url).await?;
+            let applied = wws_db::migrate(&mut client).await?;
+            if applied.is_empty() {
+                println!("database is up to date");
+            }
+            for m in applied {
+                println!("applied {:04}_{}", m.version, m.name);
+            }
+            Ok(())
+        }
         Command::Backtest => bail!("backtest: not implemented yet (step 12)"),
         Command::Forecast => bail!("forecast: not implemented yet"),
         Command::Score => bail!("score: not implemented yet"),

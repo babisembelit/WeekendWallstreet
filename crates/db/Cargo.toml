@@ -1,9 +1,20 @@
 [package]
 name = "wws-db"
-description = "Neon Postgres schema and queries."
+description = "Neon Postgres connection, migrations and queries (rust-postgres, Q-22)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tokio-postgres.workspace = true
+tokio-postgres-rustls.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+dotenvy.workspace = true
