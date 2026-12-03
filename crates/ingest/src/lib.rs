@@ -1,9 +1,10 @@
-//! API clients for CoinGecko (onchain pool OHLCV) and Massive (equity daily bars).
+//! API client for CoinGecko (onchain pools, OHLCV and depth). It is the only
+//! external data source: no equity prices are fetched or stored (N-9).
 //!
 //! Rules (TDD and N-4):
 //! - every final response, errors included, is stored in `raw_responses`
 //!   *before* it is parsed, so each number traces back to the bytes it came from;
-//! - each client paces its calls under the plan's rate limit, counting every
+//! - the client paces its calls under the plan's rate limit, counting every
 //!   attempt, retries included;
 //! - 429, 5xx and network errors are retried with exponential backoff,
 //!   honouring `Retry-After`.
@@ -12,7 +13,6 @@
 
 pub mod coingecko;
 mod http;
-pub mod massive;
 mod num;
 pub mod raw;
 

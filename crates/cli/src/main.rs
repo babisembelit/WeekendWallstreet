@@ -1,6 +1,6 @@
-//! `wws`: the only code that calls CoinGecko or Massive and the only code that writes to the database.
+//! `wws`: the only code that calls CoinGecko and the only code that writes to the database.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 
@@ -15,17 +15,6 @@ struct Cli {
 enum Command {
     /// Apply pending database migrations (uses DATABASE_URL).
     Migrate,
-    /// Compare the built-in market calendar with the sessions Massive reports.
-    /// Keeps the response in memory; writes nothing.
-    CheckCalendar {
-        #[arg(long, default_value = "SPY")]
-        ticker: String,
-        #[arg(long, default_value = "2025-06-01")]
-        from: NaiveDate,
-        /// Defaults to yesterday (New York).
-        #[arg(long)]
-        to: Option<NaiveDate>,
-    },
     /// Load the xStocks registry file into the stocks and pools tables.
     SeedRegistry {
         #[arg(long, default_value = "data/xstocks.json")]
@@ -148,7 +137,6 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
-        Command::CheckCalendar { ticker, from, to } => check_calendar(&ticker, from, to).await,
         Command::SeedRegistry { file } => seed_registry(&file).await,
         Command::Backtest {
             action: BacktestAction::Fetch { params },
@@ -309,35 +297,4 @@ async fn seed_registry(file: &std::path::Path) -> Result<()> {
         r.stocks, r.pools, r.shared_pools_skipped
     );
     Ok(())
-}
-
-async fn check_calendar(ticker: &str, from: NaiveDate, to: Option<NaiveDate>) -> Result<()> {
-    let to = to.unwrap_or_else(|| {
-        chrono::Utc::now()
-            .with_timezone(&chrono_tz::America::New_York)
-            .date_naive()
-            .pred_opt()
-            .unwrap()
-    });
-    let key = std::env::var("MASSIVE_API_KEY").context("MASSIVE_API_KEY is not set")?;
-    let massive = wws_ingest::massive::Massive::new(&key)?;
-    let sink = wws_ingest::MemorySink::default();
-    let bars = massive.daily_bars(&sink, ticker, from, to).await?;
-    let dates: Vec<NaiveDate> = bars.iter().map(|b| b.session_date).collect();
-    let check = wws_core::calendar::check_against_sessions(from, to, &dates)?;
-    println!(
-        "{ticker}: {} sessions reported between {from} and {to}",
-        dates.len()
-    );
-    if check.is_clean() {
-        println!("calendar matches");
-        return Ok(());
-    }
-    for d in &check.unexpected_sessions {
-        println!("  {ticker} traded on {d}, which the calendar lists as closed");
-    }
-    for d in &check.missing_sessions {
-        println!("  calendar lists {d} as a session, but {ticker} has no bar");
-    }
-    bail!("calendar mismatch")
 }

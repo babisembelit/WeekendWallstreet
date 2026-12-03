@@ -1,6 +1,6 @@
 [package]
 name = "wws-ingest"
-description = "CoinGecko and Massive API clients. Stores the raw body before parsing."
+description = "CoinGecko API client. Stores the raw body before parsing."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,7 +16,6 @@ tokio = { workspace = true, features = ["time", "sync"] }
 tokio-postgres.workspace = true
 tracing.workspace = true
 chrono.workspace = true
-chrono-tz.workspace = true
 rust_decimal.workspace = true
 
 [dev-dependencies]

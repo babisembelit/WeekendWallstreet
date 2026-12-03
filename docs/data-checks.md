@@ -6,8 +6,7 @@ The registry is committed at `data/xstocks.json`.
 
 ## F-1: xStocks registry
 
-`python3 -I scripts/data_checks/registry.py`, then
-`python3 -I scripts/data_checks/check_tickers.py reports/data-checks/massive_grouped_2026-12-02.json`.
+`python3 -I scripts/data_checks/registry.py`. (The ticker cross-check script, which used Massive, was removed with Q-26.)
 
 - **Source:** CoinGecko category `xstocks-ecosystem` has 132 coins.
 - **Mints:** `/coins/{id}` gives the Solana mint in `detail_platforms.solana`.
@@ -86,7 +85,7 @@ Stocks with at least 20 weekends and a median of at least 12 swap-hours per week
 
 ## Q-7: is the Massive daily-bar open the official open? **Yes, matches Nasdaq.**
 
-`python3 -I scripts/data_checks/q7_open_check.py` compares three sources for NVDA and TSLA (Nasdaq-listed), CRCL (NYSE) and SPY (NYSE Arca) on Mondays 16, 23 and 30 Nov 2026:
+The check (script since removed with Q-26) compared three sources for NVDA and TSLA (Nasdaq-listed), CRCL (NYSE) and SPY (NYSE Arca) on Mondays 16, 23 and 30 Nov 2026:
 
 - the Massive `/v2/aggs` daily bar's `o`
 - Massive `/v1/open-close`
@@ -96,4 +95,4 @@ All 12 rows agree to the cent.
 
 **Caveat:** Nasdaq.com's "Open" may come from the same consolidated feed. This shows the sources agree; it is not an independent check of each exchange's opening auction.
 
-**Superseded (3 Dec 2026):** Massive's free plan is personal, non-commercial use only, so its prices can't be shown on a public site. Monday is now scored on the token's own price after the open (T_M, from CoinGecko pool candles), and Massive is a local-only dev tool.
+**Superseded (3 Dec 2026):** Massive's free plan is personal, non-commercial use only, so its prices can't be shown on a public site. Monday is now scored on the token's own price after the open (T_M, from CoinGecko pool candles), and Massive has been removed from the project (Q-26, 4 Dec 2026).

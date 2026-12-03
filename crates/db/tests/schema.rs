@@ -128,7 +128,7 @@ async fn run(client: &mut Client) {
     client
         .execute(
             "insert into raw_responses (source, url, status, body, body_sha256)
-                 values ('massive', 'https://api.massive.com/x', 200, '{}', 'x')",
+                 values ('coingecko', 'https://pro-api.coingecko.com/x', 200, '{}', 'x')",
             &[],
         )
         .await

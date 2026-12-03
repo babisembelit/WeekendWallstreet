@@ -30,23 +30,23 @@ async fn pg_sink_stores_and_rows_are_append_only() {
     let result = async move {
         wws_db::migrate(&mut client).await.unwrap();
         let rec = RawRecord {
-            source: Source::Massive,
-            url: "https://api.massive.com/v2/aggs/ticker/NVDA/range/1/day/2026-11-27/2026-11-30?adjusted=false".into(),
-            params: json!({"adjusted": "false"}),
+            source: Source::CoinGecko,
+            url: "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/Pool111/ohlcv/hour?token=Mint111&limit=1".into(),
+            params: json!({"token": "Mint111", "limit": "1"}),
             status: 200,
             body: r#"{"status":"OK","results":[]}"#.into(),
         };
         let id = PgSink(&client).save(&rec).await.unwrap();
         let row = client
             .query_one(
-                "select source, status, params->>'adjusted', body, body_sha256 from raw_responses where id = $1",
+                "select source, status, params->>'limit', body, body_sha256 from raw_responses where id = $1",
                 &[&id],
             )
             .await
             .unwrap();
-        assert_eq!(row.get::<_, String>(0), "massive");
+        assert_eq!(row.get::<_, String>(0), "coingecko");
         assert_eq!(row.get::<_, i32>(1), 200);
-        assert_eq!(row.get::<_, String>(2), "false");
+        assert_eq!(row.get::<_, String>(2), "1");
         assert_eq!(row.get::<_, String>(3), rec.body);
         assert_eq!(row.get::<_, String>(4), rec.sha256());
         assert!(client

@@ -1,13 +1,12 @@
-//! Live check of both clients against the real APIs. Responses are kept in
+//! Live check of the CoinGecko client against the real API. Responses are kept in
 //! memory only: raw_responses in Neon is append-only, so test rows would stay.
 //!
 //!     cargo run -p wws-ingest --example smoke
 //!
 //! Uses the 27-30 Nov 2026 weekend (Friday was an early close, 1 pm ET).
 
-use chrono::{NaiveDate, TimeZone, Utc};
+use chrono::{TimeZone, Utc};
 use wws_ingest::coingecko::CoinGecko;
-use wws_ingest::massive::Massive;
 use wws_ingest::MemorySink;
 
 #[tokio::main]
@@ -55,35 +54,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         snap.base_token_price_usd.map(|p| p.round_dp(2))
     );
 
-    let m = Massive::new(&std::env::var("MASSIVE_API_KEY")?)?;
-    let bars = m
-        .daily_bars(
-            &sink,
-            "NVDA",
-            NaiveDate::from_ymd_opt(2026, 11, 24).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
-        )
-        .await?;
-    for b in &bars {
-        println!(
-            "  NVDA {}  open {}  close {}",
-            b.session_date, b.open, b.close
-        );
-    }
-
     let raw = sink.records();
     println!(
         "raw responses kept: {} (statuses {:?})",
         raw.len(),
         raw.iter().map(|r| r.status).collect::<Vec<_>>()
     );
-    let (cg_key, m_key) = (
-        std::env::var("COINGECKO_API_KEY")?,
-        std::env::var("MASSIVE_API_KEY")?,
-    );
-    assert!(raw
-        .iter()
-        .all(|r| !r.url.contains(&cg_key) && !r.url.contains(&m_key)));
+    let cg_key = std::env::var("COINGECKO_API_KEY")?;
+    assert!(raw.iter().all(|r| !r.url.contains(&cg_key)));
     println!("no API key in any stored URL");
     Ok(())
 }

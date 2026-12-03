@@ -6,14 +6,23 @@ the weekend and resume at the open, when arbitrage pulls the token back to the s
 Every forecast is scored against the token's own price after Monday's open, and the
 track record is public, misses included. Every number comes from CoinGecko onchain data.
 
+> **How this differs from the Builder Kit.** The Long Tail Builder Kit's "Tokenized
+> stocks on Solana" recipe is a market-structure snapshot: how much of each stock is
+> tokenized, every issuer side by side, and where each trades on Solana. Weekend Wall
+> Street uses none of its code. It answers a different question over time: does a
+> tokenized stock's weekend move on Solana predict where it re-pegs after Monday's open?
+> It freezes a forecast every Sunday, scores it every Monday, and publishes the track
+> record, with headline results from a holdout period it was never tuned on, misses
+> included.
+
 > **Status:** MVP in progress for the Long Tail hackathon (submission 15 Dec 2026,
 > 23:59 UTC). The demo is the **live** weekend of 12–13 Dec 2026, frozen before the
 > open and scored on Mon 14 Dec (see *Demo weekend rule*). Backtest forecasts are
 > labelled "backtested"; the immutability guarantee (N-1) applies to live forecasts.
 >
 > Monday is scored on the token's own price after the open (T_M), not on an equity
-> open: no free equities source allows showing its prices publicly. The Massive client
-> and `wws check-calendar` are local-only dev tools; nothing in the product or CI uses them.
+> open: no free equities source allows showing its prices publicly. No equity price is
+> fetched, stored or shown (N-9); CoinGecko is the only data source.
 
 ## How it works
 
@@ -27,10 +36,10 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 | Crate | Path | Purpose |
 |---|---|---|
 | `wws-core` | `crates/core` | Market calendar, weekend windows (New York time), token price from candles, gap and skill math, trust gates. Pure, offline-tested. |
-| `wws-ingest` | `crates/ingest` | CoinGecko client (and a local-only Massive client): raw response stored before parsing, paced under rate limits, retries with backoff |
+| `wws-ingest` | `crates/ingest` | CoinGecko client: raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| check-calendar \| backtest fetch\|run\|record-fixture \| replay \| forecast \| score` |
+| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| backtest fetch\|run\|record-fixture \| replay \| forecast \| score` |
 
 ## Setup
 
@@ -58,8 +67,8 @@ cargo test -p wws-db --test schema -- --ignored
 ## Database
 
 Tables (see `migrations/`): `stocks`, `pools`, `raw_responses`, `pool_snapshots`,
-`weekends`, `forecasts`, `results`, `calls`. `equity_bars` is retired (N-9): never
-shown and never used for scoring.
+`weekends`, `forecasts`, `results`, `calls`. Migration 0005 dropped the old equity
+tables and columns and deleted the equity responses stored before v3 (N-9).
 
 - **Live forecasts are immutable once published (N-1).** A trigger rejects updating,
   deleting or truncating them, and rejects a live forecast published at or after the
@@ -100,7 +109,8 @@ npx wrangler deploy
 - **Weekend window:** from the last close before the weekend (4 pm ET, or 1 pm
   on an early close; Thursday when Friday is a holiday) to the next open (9:30 am
   ET; Tuesday after a Monday holiday). Built in New York time, stored in UTC.
-  The market calendar covers 2025–2027 (public NYSE schedule).
+  The market calendar covers 2025–2027, hard-coded from NYSE's published schedule
+  and pinned by unit tests.
 - **Cutoff (Q-10):** Sunday 8 pm ET.
 - **Token price (Q-11):** close of the latest hourly candle that ended at or
   before the instant, volume-weighted across the stock's pools; a pool with no

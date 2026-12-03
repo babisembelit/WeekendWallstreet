@@ -37,7 +37,8 @@ def main():
         entry = {
             "coingecko_id": c["id"],
             "symbol": sym,
-            # xStocks append "X" to the US ticker (NVDAX -> NVDA). Verified against Massive separately.
+            # xStocks append "X" to the US ticker (NVDAX -> NVDA). Checked once on 3 Dec 2026
+            # (107 of 108 matched); see docs/data-checks.md.
             "equity_ticker": sym[:-1] if sym.endswith("X") else sym,
             "name": d["name"],
             "issuer": "Backed Finance (xStocks)",

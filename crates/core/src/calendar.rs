@@ -1,9 +1,9 @@
 //! US equity market calendar (NYSE/Nasdaq regular sessions), 2025–2027.
 //!
 //! Hard-coded from NYSE's published holiday and early-close schedule. Unplanned
-//! closures (such as the 9 Jan 2025 national day of mourning) are added by hand;
-//! `check_against_sessions` compares this table with the sessions an equities
-//! API actually reports, so a missing entry shows up in the backtest.
+//! closures (such as the 9 Jan 2025 national day of mourning) are added by hand.
+//! No equities API is used (N-9): the tests below pin each year against the
+//! published schedule, so a change to the table has to be deliberate.
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Weekday};
 
@@ -149,40 +149,6 @@ pub fn sessions(from: NaiveDate, to: NaiveDate) -> Result<Vec<NaiveDate>, Calend
     Ok(out)
 }
 
-/// Differences between this calendar and the session dates an API reported for
-/// a liquid ticker over `from..=to`.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct CalendarCheck {
-    /// The API has a bar, the calendar says closed.
-    pub unexpected_sessions: Vec<NaiveDate>,
-    /// The calendar says open, the API has no bar.
-    pub missing_sessions: Vec<NaiveDate>,
-}
-
-impl CalendarCheck {
-    pub fn is_clean(&self) -> bool {
-        self.unexpected_sessions.is_empty() && self.missing_sessions.is_empty()
-    }
-}
-
-pub fn check_against_sessions(
-    from: NaiveDate,
-    to: NaiveDate,
-    reported: &[NaiveDate],
-) -> Result<CalendarCheck, CalendarError> {
-    let expected = sessions(from, to)?;
-    let reported: std::collections::BTreeSet<_> = reported
-        .iter()
-        .copied()
-        .filter(|d| (from..=to).contains(d))
-        .collect();
-    let expected_set: std::collections::BTreeSet<_> = expected.iter().copied().collect();
-    Ok(CalendarCheck {
-        unexpected_sessions: reported.difference(&expected_set).copied().collect(),
-        missing_sessions: expected_set.difference(&reported).copied().collect(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,15 +189,72 @@ mod tests {
         assert!(next_session(COVERS_TO).is_err());
     }
 
+    /// NYSE's published 2026 schedule, holiday by holiday. The weekends in the
+    /// backtest and the live weekends all fall in 2025-2026.
     #[test]
-    fn check_finds_both_kinds_of_mismatch() {
-        let from = ymd(2026, 11, 23);
-        let to = ymd(2026, 11, 30);
-        // Reported: everything right, plus a bar on Thanksgiving, minus 30 Nov.
-        let reported = [23, 24, 25, 26, 27].map(|d| ymd(2026, 11, d));
-        let c = check_against_sessions(from, to, &reported).unwrap();
-        assert_eq!(c.unexpected_sessions, vec![ymd(2026, 11, 26)]);
-        assert_eq!(c.missing_sessions, vec![ymd(2026, 11, 30)]);
-        assert!(!c.is_clean());
+    fn matches_nyse_published_2026_schedule() {
+        let closed = [
+            (1, 1),   // New Year's Day
+            (1, 19),  // Martin Luther King, Jr. Day
+            (2, 16),  // Washington's Birthday
+            (4, 3),   // Good Friday
+            (5, 25),  // Memorial Day
+            (6, 19),  // Juneteenth
+            (7, 3),   // Independence Day (observed)
+            (9, 7),   // Labor Day
+            (11, 26), // Thanksgiving Day
+            (12, 25), // Christmas Day
+        ];
+        let listed: Vec<_> = HOLIDAYS
+            .iter()
+            .filter(|d| d.year() == 2026)
+            .copied()
+            .collect();
+        assert_eq!(listed, closed.map(|(m, d)| ymd(2026, m, d)));
+        let early: Vec<_> = EARLY_CLOSES
+            .iter()
+            .filter(|d| d.year() == 2026)
+            .copied()
+            .collect();
+        // Day after Thanksgiving and Christmas Eve, both 1:00 pm ET.
+        assert_eq!(early, vec![ymd(2026, 11, 27), ymd(2026, 12, 24)]);
+        // 261 weekdays in 2026, less 10 holidays.
+        assert_eq!(
+            sessions(ymd(2026, 1, 1), ymd(2026, 12, 31)).unwrap().len(),
+            251
+        );
+    }
+
+    /// NYSE's 2025 schedule, including the 9 Jan national day of mourning.
+    #[test]
+    fn matches_nyse_published_2025_schedule() {
+        let listed: Vec<_> = HOLIDAYS
+            .iter()
+            .filter(|d| d.year() == 2025)
+            .copied()
+            .collect();
+        let closed = [
+            (1, 1),
+            (1, 9),
+            (1, 20),
+            (2, 17),
+            (4, 18),
+            (5, 26),
+            (6, 19),
+            (7, 4),
+            (9, 1),
+            (11, 27),
+            (12, 25),
+        ];
+        assert_eq!(listed, closed.map(|(m, d)| ymd(2025, m, d)));
+        let early: Vec<_> = EARLY_CLOSES
+            .iter()
+            .filter(|d| d.year() == 2025)
+            .copied()
+            .collect();
+        assert_eq!(
+            early,
+            vec![ymd(2025, 7, 3), ymd(2025, 11, 28), ymd(2025, 12, 24)]
+        );
     }
 }

@@ -3028,7 +3028,6 @@ name = "wws-ingest"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "chrono-tz",
  "dotenvy",
  "reqwest",
  "rust_decimal",

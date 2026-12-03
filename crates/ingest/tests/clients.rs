@@ -1,14 +1,13 @@
-//! Offline tests: both clients against a local wiremock server.
+//! Offline tests: the CoinGecko client against a local wiremock server.
 
 use std::time::{Duration, Instant};
 
-use chrono::{NaiveDate, TimeZone, Utc};
+use chrono::{TimeZone, Utc};
 use rust_decimal_macros::dec;
 use serde_json::json;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use wws_ingest::coingecko::CoinGecko;
-use wws_ingest::massive::Massive;
 use wws_ingest::{Error, MemorySink, RetryPolicy, Source};
 
 const POOL: &str = "Pool111";
@@ -192,67 +191,6 @@ async fn range_pages_backwards_dedupes_and_trims() {
 }
 
 #[tokio::test]
-async fn massive_daily_bars_use_new_york_session_dates() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/v2/aggs/ticker/NVDA/range/1/day/2026-07-01/2026-12-02"))
-        .and(header("authorization", "Bearer test-key"))
-        .and(query_param("adjusted", "false"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "ticker": "NVDA", "status": "OK", "resultsCount": 2,
-            "results": [
-                // 2026-07-06 00:00 EDT (UTC-4) and 2026-11-30 00:00 EST (UTC-5)
-                {"t": 1_783_310_400_000_i64, "o": 160.1, "h": 161.0, "l": 159.0, "c": 160.5, "v": 1.2e8},
-                {"t": 1_796_014_800_000_i64, "o": 147.32, "h": 153.467, "l": 146.875, "c": 152.55, "v": 2.828582e8}
-            ]
-        })))
-        .mount(&server)
-        .await;
-
-    let m = Massive::with_options(&server.uri(), "test-key", Duration::ZERO, fast_retry()).unwrap();
-    let sink = MemorySink::default();
-    let bars = m
-        .daily_bars(
-            &sink,
-            "NVDA",
-            NaiveDate::from_ymd_opt(2026, 7, 1).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        bars[0].session_date,
-        NaiveDate::from_ymd_opt(2026, 7, 6).unwrap()
-    );
-    assert_eq!(
-        bars[1].session_date,
-        NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()
-    );
-    assert_eq!(bars[1].open, dec!(147.32));
-    assert_eq!(sink.records()[0].source, Source::Massive);
-    assert!(!sink.records()[0].url.contains("test-key"));
-}
-
-#[tokio::test]
-async fn massive_empty_range_is_ok() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"ticker": "NVDA", "status": "OK", "resultsCount": 0})),
-        )
-        .mount(&server)
-        .await;
-    let m = Massive::with_options(&server.uri(), "k", Duration::ZERO, fast_retry()).unwrap();
-    let d = NaiveDate::from_ymd_opt(2026, 11, 26).unwrap(); // Thanksgiving
-    assert!(m
-        .daily_bars(&MemorySink::default(), "NVDA", d, d)
-        .await
-        .unwrap()
-        .is_empty());
-}
-
-#[tokio::test]
 async fn pacer_spaces_every_call() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -275,7 +213,6 @@ async fn pacer_spaces_every_call() {
 }
 
 #[test]
-fn empty_keys_are_rejected() {
+fn empty_key_is_rejected() {
     assert!(matches!(CoinGecko::new(" "), Err(Error::Config(_))));
-    assert!(matches!(Massive::new(""), Err(Error::Config(_))));
 }

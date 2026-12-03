@@ -42,5 +42,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         println!("leftover   {}", r.get::<_, String>(0));
     }
+    for r in client
+        .query(
+            "select source, count(*) from raw_responses group by 1 order by 1",
+            &[],
+        )
+        .await?
+    {
+        println!(
+            "raw        {}: {} rows",
+            r.get::<_, String>(0),
+            r.get::<_, i64>(1)
+        );
+    }
     Ok(())
 }

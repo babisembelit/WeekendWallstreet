@@ -12,14 +12,12 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     CoinGecko,
-    Massive,
 }
 
 impl Source {
     pub fn as_str(self) -> &'static str {
         match self {
             Source::CoinGecko => "coingecko",
-            Source::Massive => "massive",
         }
     }
 }
