@@ -36,10 +36,29 @@ enum Command {
         #[command(subcommand)]
         action: BacktestAction,
     },
-    /// At the Sunday cutoff: compute implied gaps, apply trust gates, freeze the forecast.
-    Forecast,
-    /// After Monday's close: pull the Monday open and score the frozen forecast.
-    Score,
+    /// At the Sunday cutoff: fetch the weekend's candles and pool depth, apply
+    /// the trust gates and freeze the live forecast (N-1). Waits for the cutoff
+    /// candle if started up to 2 h early. Safe to re-run.
+    Forecast {
+        /// Last session before the weekend; default: the current weekend.
+        #[arg(long)]
+        weekend: Option<NaiveDate>,
+        /// Parameters file (from `backtest run --save-params`); default: the flags.
+        #[arg(long)]
+        params_file: Option<std::path::PathBuf>,
+        /// Compute and print; write nothing (any weekend, any time).
+        #[arg(long)]
+        dry_run: bool,
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
+    },
+    /// After T_M (11:00 am ET Monday by default): read the token's post-open
+    /// price and score every frozen live forecast that has none. Safe to re-run.
+    Score {
+        /// Compute and print; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Rebuild one weekend from stored data and print forecasts and scores.
     Replay {
         /// Last session before the weekend (usually the Friday), e.g. 2026-11-27.
@@ -183,8 +202,29 @@ async fn main() -> Result<()> {
             println!("recorded {n} responses to {}", out.display());
             Ok(())
         }
-        Command::Forecast => bail!("forecast: not implemented yet"),
-        Command::Score => bail!("score: not implemented yet"),
+        Command::Forecast {
+            weekend,
+            params_file,
+            dry_run,
+            params,
+        } => {
+            let mut client = db().await?;
+            let opts = wws_jobs::live::ForecastOptions {
+                weekend,
+                params_file,
+                dry_run,
+            };
+            let s = wws_jobs::live::forecast(&mut client, &params, &opts).await?;
+            wws_jobs::live::print_forecast(&s);
+            Ok(())
+        }
+        Command::Score { dry_run } => {
+            let mut client = db().await?;
+            let s = wws_jobs::live::score(&mut client, &wws_jobs::live::ScoreOptions { dry_run })
+                .await?;
+            wws_jobs::live::print_score(&s, dry_run);
+            Ok(())
+        }
         Command::Replay { weekend, params } => {
             let client = db().await?;
             let out = wws_jobs::backtest::replay(&client, &params, weekend).await?;

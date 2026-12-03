@@ -116,7 +116,7 @@ impl ParamArgs {
     }
 }
 
-async fn chosen_pools(client: &Client, a: &ParamArgs) -> Result<Vec<PoolRef>> {
+pub(crate) async fn chosen_pools(client: &Client, a: &ParamArgs) -> Result<Vec<PoolRef>> {
     let all = market::in_scope_pools(client).await?;
     let wanted: BTreeSet<String> = a.symbols.iter().map(|s| s.to_uppercase()).collect();
     let all: Vec<PoolRef> = all
@@ -129,13 +129,13 @@ async fn chosen_pools(client: &Client, a: &ParamArgs) -> Result<Vec<PoolRef>> {
     Ok(data::select_pools(&all, a.max_pools))
 }
 
-fn today_ny() -> NaiveDate {
+pub(crate) fn today_ny() -> NaiveDate {
     Utc::now()
         .with_timezone(&chrono_tz::America::New_York)
         .date_naive()
 }
 
-fn coingecko() -> Result<wws_ingest::coingecko::CoinGecko> {
+pub(crate) fn coingecko() -> Result<wws_ingest::coingecko::CoinGecko> {
     Ok(wws_ingest::coingecko::CoinGecko::new(
         &std::env::var("COINGECKO_API_KEY").context("COINGECKO_API_KEY is not set")?,
     )?)
@@ -148,7 +148,7 @@ pub async fn fetch(client: &Client, a: &ParamArgs) -> Result<FetchStats> {
     let cg = coingecko()?;
     let mut stats = FetchStats::default();
     eprintln!("fetching candles for {} pools", pools.len());
-    data::fetch_candles(client, &cg, &pools, Utc::now(), &mut stats).await?;
+    data::fetch_candles(client, &cg, &pools, Utc::now(), None, &mut stats).await?;
     Ok(stats)
 }
 

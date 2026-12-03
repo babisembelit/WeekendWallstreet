@@ -1,0 +1,45 @@
+name: forecast
+# Freezes the live Sunday forecast (N-1). The cutoff (8 pm ET) is fixed in code;
+# the job starts early and `wws forecast` waits for the cutoff candle to close.
+# Cron is UTC and scheduled runs can start late or be skipped, so a second run
+# follows; it finds the weekend already published and writes nothing.
+on:
+  schedule:
+    - cron: "45 0 * * 1"   # Sun 7:45 pm EST (8:45 pm EDT: after the cutoff, still fine)
+    - cron: "20 1 * * 1"   # backup, Sun 8:20 pm EST
+  workflow_dispatch:
+    inputs:
+      weekend:
+        description: "Last session before the weekend (YYYY-MM-DD); empty = current weekend"
+        required: false
+      dry_run:
+        description: "Compute and print only"
+        type: boolean
+        default: false
+
+concurrency:
+  group: live-jobs
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p wws-cli
+      - name: Forecast
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WEEKEND: ${{ inputs.weekend }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RUST_LOG: warn
+        run: |
+          args=()
+          if [ -n "$WEEKEND" ]; then args+=(--weekend "$WEEKEND"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ -f params/live.json ]; then args+=(--params-file params/live.json); fi
+          target/release/wws forecast "${args[@]}"

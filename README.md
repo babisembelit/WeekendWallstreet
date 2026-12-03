@@ -153,6 +153,29 @@ forecasts, labels and T_M scores must match the stored snapshot exactly. If the 
 changes on purpose, re-record with `wws backtest record-fixture --weekend <date>
 --symbols ...` and review the diff with `cargo insta review`.
 
+## Live weekend: forecast and score
+
+```bash
+cargo run --release -p wws-cli -- forecast             # current weekend: waits for the cutoff, then freezes
+cargo run --release -p wws-cli -- forecast --dry-run --weekend 2026-11-27   # any weekend, writes nothing
+cargo run --release -p wws-cli -- score                # every frozen forecast whose T_M time has passed
+```
+
+- **`forecast`** (Sun 8 pm ET cutoff): waits until the cutoff hour's candle has closed
+  (it waits up to 2 hours if started early), fetches the weekend's candles and each
+  pool's current depth, applies the trust gates and publishes every stock's forecast in
+  one transaction. A published weekend is never written again (N-1); a second run
+  says so and writes nothing. It refuses after the Monday open.
+- **`score`** (after 11:00 am ET on the next session): reads T_M from candles that start
+  after the open, scores each frozen forecast against its stored T_F, and links each
+  result to the raw responses behind T_M. A stock with no trade in the T_M candle stays
+  unscored; it is never filled in.
+- **Schedule** (`.github/workflows/forecast.yml`, `score.yml`): `forecast` Mon 00:45
+  and 01:20 UTC (Sun 7:45 and 8:20 pm EST); `score` Mon 16:15 and 16:45 UTC (11:15 and
+  11:45 am EST), plus Tue 16:15 UTC for Monday holidays. Both can be run by hand from the
+  Actions tab (`workflow_dispatch`, with a dry-run option). If `params/live.json` is
+  committed, `forecast` uses it; otherwise the defaults.
+
 ## Demo weekend rule
 
 Fixed on 3 Dec 2026, before any result was known. The demo is the live weekend of

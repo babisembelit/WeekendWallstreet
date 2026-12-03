@@ -73,22 +73,29 @@ pub struct FetchStats {
     pub failures: Vec<String>,
 }
 
-/// Fetches each pool's hourly candles from where storage ends up to `until`.
+/// Fetches each pool's hourly candles from where storage ends (or
+/// `not_before`, if later) up to the last complete hour before `until`. The
+/// candle in progress is never stored.
 pub async fn fetch_candles(
     client: &Client,
     cg: &CoinGecko,
     pools: &[PoolRef],
     until: DateTime<Utc>,
+    not_before: Option<DateTime<Utc>>,
     stats: &mut FetchStats,
 ) -> Result<()> {
     let until = until.duration_trunc(TimeDelta::hours(1))?;
     let launch = LAUNCH.and_hms_opt(0, 0, 0).unwrap().and_utc();
     let sink = PgSink(client);
+    let ids: Vec<i32> = pools.iter().map(|p| p.id).collect();
+    let last = market::last_candle_at_many(client, &ids).await?;
     for (i, p) in pools.iter().enumerate() {
-        let from = match market::last_candle_at(client, p.id).await? {
-            Some(last) => last + TimeDelta::hours(1),
+        let from = match last.get(&p.id) {
+            Some(last) => *last + TimeDelta::hours(1),
             None => p.created_at.map_or(launch, |c| c.max(launch)),
         };
+        // Live jobs need only the weekend: skip older history a pool lacks.
+        let from = not_before.map_or(from, |nb| from.max(nb));
         if from >= until {
             continue;
         }

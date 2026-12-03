@@ -39,3 +39,4 @@ jobs:
         run: |
           cargo test -p wws-db --test schema -- --ignored
           cargo test -p wws-ingest --test pg_sink -- --ignored
+          cargo test -p wws-db --test live -- --ignored

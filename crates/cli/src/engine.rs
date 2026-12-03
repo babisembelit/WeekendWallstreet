@@ -128,26 +128,20 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
     };
     let trust = trust::assess(&trust_inputs, &p.floors);
 
-    // T_M: only a candle that starts at or after the open and ends by t_m_at,
-    // so no pre-open weekend trade can stand in for the re-pegged price.
     let t_m_at = w.t_m_at(p.t_m).expect("next session is a calendar session");
-    let t_m_rule = PriceRule {
-        field: CandleField::LastClose,
-        max_staleness: (t_m_at - w.next_open_at - TimeDelta::hours(1)).max(TimeDelta::zero()),
-        ..p.price
-    };
-    let at_t_m = price::price_at(&pools, t_m_at, &t_m_rule);
-    let score = at_t_m
+    let t_m = t_m_price(w, s, p);
+    let score = t_m
         .as_ref()
-        .and_then(|pp| gap::score(&forecast, pp.price, &p.score));
+        .and_then(|(pp, _)| gap::score(&forecast, pp.price, &p.score));
 
     let mut raw: BTreeSet<i64> = BTreeSet::new();
     for pp in [&at_close, &at_cutoff] {
         raw.extend(candle_raw_ids(s, pp, &p.price));
     }
-    if let Some(pp) = &at_t_m {
-        raw.extend(candle_raw_ids(s, pp, &t_m_rule));
-    }
+    let at_t_m = t_m.map(|(pp, ids)| {
+        raw.extend(ids);
+        pp
+    });
 
     Outcome::Forecast(Box::new(Row {
         weekend: w.id.0,
@@ -166,9 +160,32 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
     }))
 }
 
+/// T_M and the raw ids behind it: only a candle that starts at or after the
+/// open and ends by `t_m_at` counts, so no pre-open weekend trade can stand in
+/// for the re-pegged price. None when no pool traded in that window.
+pub fn t_m_price(w: &WeekendWindow, s: &StockData, p: &Params) -> Option<(PricePoint, Vec<i64>)> {
+    let t_m_at = w.t_m_at(p.t_m).ok()?;
+    let rule = PriceRule {
+        field: CandleField::LastClose,
+        max_staleness: (t_m_at - w.next_open_at - TimeDelta::hours(1)).max(TimeDelta::zero()),
+        ..p.price
+    };
+    let pools: Vec<PoolCandles<'_>> = s
+        .pools
+        .iter()
+        .map(|ps| PoolCandles {
+            pool: &ps.address,
+            candles: &ps.candles,
+        })
+        .collect();
+    let pp = price::price_at(&pools, t_m_at, &rule)?;
+    let ids = candle_raw_ids(s, &pp, &rule);
+    Some((pp, ids))
+}
+
 /// Raw ids of the candles a price used: the last one ending at or before the
 /// instant in each contributing pool (and the VWAP window's, if any).
-fn candle_raw_ids(s: &StockData, pp: &PricePoint, rule: &PriceRule) -> Vec<i64> {
+pub fn candle_raw_ids(s: &StockData, pp: &PricePoint, rule: &PriceRule) -> Vec<i64> {
     let window = match rule.field {
         price::CandleField::LastClose => TimeDelta::hours(1),
         price::CandleField::Vwap { window } => window,

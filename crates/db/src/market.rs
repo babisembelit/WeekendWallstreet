@@ -69,6 +69,23 @@ pub async fn last_candle_at(client: &Client, pool_id: i32) -> Result<Option<Date
         .get(0))
 }
 
+/// Start of the newest stored hourly candle for each pool, in one round trip.
+/// Pools with no candles are absent from the map.
+pub async fn last_candle_at_many(
+    client: &Client,
+    pool_ids: &[i32],
+) -> Result<std::collections::HashMap<i32, DateTime<Utc>>> {
+    let rows = client
+        .query(
+            "select pool_id, max(at) from pool_snapshots
+             where pool_id = any($1) and granularity = '1h'
+             group by pool_id",
+            &[&pool_ids],
+        )
+        .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+}
+
 /// Inserts hourly candles; ones already stored are left alone. Returns rows added.
 pub async fn insert_candles(client: &Client, pool_id: i32, rows: &[CandleRow]) -> Result<u64> {
     if rows.is_empty() {
