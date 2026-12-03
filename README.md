@@ -19,11 +19,11 @@ Monday open. Misses included.
 
 | Crate | Path | Purpose |
 |---|---|---|
-| `wws-core` | `crates/core` | Gap, skill and trust math; weekend windows. Pure, offline-tested. |
+| `wws-core` | `crates/core` | Market calendar, weekend windows (New York time), token price from candles, gap and skill math, trust gates. Pure, offline-tested. |
 | `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients: raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| backtest \| forecast \| score \| replay` |
+| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| check-calendar \| backtest \| forecast \| score \| replay` |
 
 ## Setup
 
@@ -86,6 +86,26 @@ npx wrangler deploy
 ```
 
 `/` shows one row read from the database; `/healthz` returns `ok`.
+
+## Method (proposals until the backtest settles Q-10 to Q-12)
+
+- **Weekend window:** from the last close before the weekend (4 pm ET, or 1 pm
+  on an early close; Thursday when Friday is a holiday) to the next open (9:30 am
+  ET; Tuesday after a Monday holiday). Built in New York time, stored in UTC.
+  The market calendar covers 2025–2027; `wws check-calendar` compares it with
+  the sessions Massive reports.
+- **Cutoff (Q-10):** Sunday 8 pm ET.
+- **Token price (Q-11):** close of the latest hourly candle that ended at or
+  before the instant, volume-weighted across the stock's pools; a pool with no
+  candle in the last 6 hours gives no price. Never uses a candle that ends after
+  the instant.
+- **Math:** ĝ = T_S / T_F − 1, implied open = C_F · (1 + ĝ), actual gap
+  g = O_M / C_F − 1. Skill = 1 − Σ|ĝ − g| / Σ|g| against "opens at Friday's close".
+- **Near-zero gaps (Q-12):** |g| under 0.1% has no direction; it still counts
+  for error and skill.
+- **Trust gates:** weekend volume, hours with swaps, pool depth (live only),
+  disagreement between pools, staleness. Any failure labels the stock Noise.
+  Floors are placeholders until the backtest sets them.
 
 ## Demo weekend rule
 

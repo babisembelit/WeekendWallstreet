@@ -2889,6 +2889,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "chrono-tz",
  "clap",
  "dotenvy",
  "serde",
@@ -2896,7 +2897,9 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wws-core",
  "wws-db",
+ "wws-ingest",
 ]
 
 [[package]]
@@ -2904,6 +2907,7 @@ name = "wws-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "rust_decimal",
  "rust_decimal_macros",
  "serde",
