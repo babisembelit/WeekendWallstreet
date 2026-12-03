@@ -12,7 +12,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Lint the Worker build (WebAssembly)
+        run: cargo clippy -p wws-web --target wasm32-unknown-unknown -- -D warnings
       - run: cargo test --workspace
+
+      # Runs the schema and N-1 tests against Neon in a throwaway schema.
+      # Skipped where the secret isn't available (e.g. pull requests from forks).
+      - name: Check for database secret
+        id: db
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Database integration test (Neon)
+        if: steps.db.outputs.available == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: cargo test -p wws-db --test schema -- --ignored

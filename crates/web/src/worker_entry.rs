@@ -79,13 +79,17 @@ async fn read_probe(env: &Env) -> Result<DbProbe, String> {
         }
     });
 
-    let row = client
-        .query_one(
+    // query_typed sends parse, bind and execute in one round trip with an unnamed
+    // statement. Named prepared statements (query/query_one) fail intermittently
+    // through Hyperdrive's connection pool: "unexpected message from server".
+    let rows = client
+        .query_typed(
             "select current_database()::text, version()::text, now()::text",
             &[],
         )
         .await
         .map_err(|e| e.to_string())?;
+    let row = rows.first().ok_or("query returned no rows")?;
     Ok(DbProbe {
         database: row.get(0),
         server_version: row.get(1),

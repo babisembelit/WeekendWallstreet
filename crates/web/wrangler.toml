@@ -11,4 +11,4 @@ command = "cargo install -q worker-build@^0.9 && worker-build --release"
 # CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB to the Neon URL (kept out of this file).
 [[hyperdrive]]
 binding = "DB"
-id = "REPLACE_WITH_HYPERDRIVE_ID"
+id = "c991de0f87474a3e98943b0fd3de0b83"
