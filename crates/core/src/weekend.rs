@@ -26,6 +26,24 @@ impl Default for CutoffRule {
     }
 }
 
+/// When the outcome T_M is read (Q-24). Default proposal: 11:00 am ET on the
+/// next session, the close of the 10:00–11:00 candle. CoinGecko's hourly
+/// candles start on the UTC hour, so this is the first full hourly candle that
+/// starts after the 9:30 open in both EST and EDT.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TmRule {
+    /// New York wall-clock time on the next session.
+    pub at: NaiveTime,
+}
+
+impl Default for TmRule {
+    fn default() -> Self {
+        Self {
+            at: NaiveTime::from_hms_opt(11, 0, 0).unwrap(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WeekendWindow {
     pub id: WeekendId,
@@ -94,6 +112,11 @@ impl WeekendWindow {
             next_session,
             next_open_at: ny(next_session, calendar::OPEN)?,
         })
+    }
+
+    /// When T_M is read: `rule.at` New York time on the next session.
+    pub fn t_m_at(&self, rule: TmRule) -> Result<DateTime<Utc>, WeekendError> {
+        ny(self.next_session, rule.at)
     }
 
     /// Hours the market is shut over this weekend.
@@ -212,5 +235,23 @@ mod tests {
             ]
         );
         assert!(WeekendWindow::for_saturday(d(2026, 11, 29), CutoffRule::default()).is_err());
+    }
+
+    #[test]
+    fn t_m_is_eleven_new_york_on_the_next_session() {
+        use chrono::TimeZone;
+        let d = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        // December (EST): 11:00 ET = 16:00 UTC on Mon 14 Dec.
+        let w = WeekendWindow::for_saturday(d(2026, 12, 12), CutoffRule::default()).unwrap();
+        assert_eq!(
+            w.t_m_at(TmRule::default()).unwrap(),
+            Utc.with_ymd_and_hms(2026, 12, 14, 16, 0, 0).unwrap()
+        );
+        // Summer (EDT): 15:00 UTC; Labor Day 7 Sep 2026 moves it to Tuesday.
+        let w = WeekendWindow::for_saturday(d(2026, 9, 5), CutoffRule::default()).unwrap();
+        assert_eq!(
+            w.t_m_at(TmRule::default()).unwrap(),
+            Utc.with_ymd_and_hms(2026, 9, 8, 15, 0, 0).unwrap()
+        );
     }
 }

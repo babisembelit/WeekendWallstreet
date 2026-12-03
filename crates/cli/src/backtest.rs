@@ -1,29 +1,43 @@
-//! `wws backtest fetch | run` and `wws replay`.
+//! `wws backtest fetch | run | record-fixture` and `wws replay`.
+//!
+//! The backtest is split by period (TDD: Backtest and replay). `run --period
+//! tuning` is for choosing floors, Q-11 and Q-12, with any flags. `run --period
+//! holdout` gives the headline numbers: it takes its parameters only from a
+//! committed parameters file, records that file's commit, and runs once.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 use chrono::{Days, NaiveDate, NaiveTime, TimeDelta, Utc};
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use wws_core::calendar;
 use wws_core::gap::{ScoreRule, Summary};
 use wws_core::price::{CandleField, PoolWeighting, PriceRule};
+use wws_core::split::{self, Period};
 use wws_core::trust::TrustFloors;
-use wws_core::weekend::{self, CutoffRule, WeekendWindow};
+use wws_core::weekend::{self, CutoffRule, TmRule, WeekendWindow};
 use wws_db::market::{self, BacktestRow, BacktestScore, PoolRef, WeekendRow};
 use wws_db::Client;
 
 use crate::data::{self, FetchStats, LAUNCH};
 use crate::engine::{self, Outcome, Params, Report, Row};
 
-/// Every Q-10 to Q-12 choice and trust floor, as command-line flags.
-#[derive(Debug, Clone, clap::Args)]
+/// Every Q-10 to Q-12 and Q-24 choice and trust floor, as command-line flags.
+/// The same fields make up the committed parameters file for the holdout.
+#[derive(Debug, Clone, PartialEq, clap::Args, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ParamArgs {
     /// Sunday cutoff, New York time (Q-10).
     #[arg(long, default_value = "20:00")]
     pub cutoff: NaiveTime,
+    /// When T_M is read on the next session, New York time (Q-24). Only a
+    /// candle that starts after the 9:30 open and ends by then counts.
+    #[arg(long, default_value = "11:00")]
+    pub t_m: NaiveTime,
     /// Price inside the candles (Q-11): `last-close` or `vwap:<hours>`.
     #[arg(long, default_value = "last-close")]
     pub price: String,
@@ -51,8 +65,10 @@ pub struct ParamArgs {
     /// Deepest pools per stock (plus the oldest pool).
     #[arg(long, default_value_t = 3)]
     pub max_pools: usize,
-    /// Only these token symbols (e.g. NVDAX TSLAX). Default: every in-scope stock.
+    /// Only these token symbols (e.g. NVDAX TSLAX). Default: every in-scope
+    /// stock. Not allowed for the holdout.
     #[arg(long, num_args = 1..)]
+    #[serde(skip)]
     pub symbols: Vec<String>,
 }
 
@@ -75,6 +91,7 @@ impl ParamArgs {
             cutoff: CutoffRule {
                 sunday_time: self.cutoff,
             },
+            t_m: TmRule { at: self.t_m },
             price: PriceRule {
                 field,
                 weighting,
@@ -95,13 +112,7 @@ impl ParamArgs {
     }
 
     fn as_json(&self) -> serde_json::Value {
-        json!({
-            "cutoff_et": self.cutoff.to_string(), "price": self.price, "pools": self.pools,
-            "stale_hours": self.stale_hours, "near_zero": self.near_zero,
-            "min_volume": self.min_volume, "min_hours": self.min_hours,
-            "max_dispersion": self.max_dispersion, "max_stale_hours": self.max_stale_hours,
-            "max_pools": self.max_pools,
-        })
+        serde_json::to_value(self).expect("params serialize")
     }
 }
 
@@ -124,38 +135,34 @@ fn today_ny() -> NaiveDate {
         .date_naive()
 }
 
-/// `wws backtest fetch`: bring candles and bars up to date, incrementally.
+fn coingecko() -> Result<wws_ingest::coingecko::CoinGecko> {
+    Ok(wws_ingest::coingecko::CoinGecko::new(
+        &std::env::var("COINGECKO_API_KEY").context("COINGECKO_API_KEY is not set")?,
+    )?)
+}
+
+/// `wws backtest fetch`: bring pool candles up to date, incrementally. Only
+/// CoinGecko is called; T_F, T_S and T_M all come from these candles.
 pub async fn fetch(client: &Client, a: &ParamArgs) -> Result<FetchStats> {
     let pools = chosen_pools(client, a).await?;
-    let cg = wws_ingest::coingecko::CoinGecko::new(
-        &std::env::var("COINGECKO_API_KEY").context("COINGECKO_API_KEY is not set")?,
-    )?;
-    let massive = wws_ingest::massive::Massive::new(
-        &std::env::var("MASSIVE_API_KEY").context("MASSIVE_API_KEY is not set")?,
-    )?;
+    let cg = coingecko()?;
     let mut stats = FetchStats::default();
     eprintln!("fetching candles for {} pools", pools.len());
     data::fetch_candles(client, &cg, &pools, Utc::now(), &mut stats).await?;
-
-    let mut stocks: Vec<(i32, String)> = pools
-        .iter()
-        .map(|p| (p.stock_id, p.ticker.clone()))
-        .collect();
-    stocks.dedup();
-    let until = today_ny().pred_opt().unwrap();
-    eprintln!(
-        "fetching daily bars for {} tickers (Massive: about 13 s each)",
-        stocks.len()
-    );
-    data::fetch_bars(client, &massive, &stocks, until, &mut stats).await?;
     Ok(stats)
 }
 
-/// Completed weekends since launch: the next open has passed.
-fn completed_weekends(cutoff: CutoffRule) -> Result<Vec<WeekendWindow>> {
+/// Weekends since launch in `period` whose T_M time has passed.
+fn completed_weekends(p: &Params, period: Period) -> Result<Vec<WeekendWindow>> {
     let now = Utc::now();
-    let all = weekend::weekends_between(LAUNCH + Days::new(1), today_ny(), cutoff)?;
-    Ok(all.into_iter().filter(|w| w.next_open_at < now).collect())
+    let all = weekend::weekends_between(LAUNCH + Days::new(1), today_ny(), p.cutoff)?;
+    let mut out = Vec::new();
+    for w in all {
+        if split::period_of(w.id.0) == period && w.t_m_at(p.t_m)? < now {
+            out.push(w);
+        }
+    }
+    Ok(out)
 }
 
 /// Runs the engine over `weekends` from stored data.
@@ -168,16 +175,8 @@ async fn run_from_store(
     let (Some(first), Some(last)) = (weekends.first(), weekends.last()) else {
         return Ok(Vec::new());
     };
-    let span = crate::fixture::span_for(first, last, p);
-    let stocks = data::load_stocks(
-        client,
-        pools,
-        span.from,
-        span.to,
-        span.bars_from,
-        span.bars_to,
-    )
-    .await?;
+    let span = crate::fixture::span_for(first, last, p)?;
+    let stocks = data::load_stocks(client, pools, span.from, span.to).await?;
     let mut out = Vec::new();
     for w in weekends {
         out.extend(engine::run_weekend(w, &stocks, p));
@@ -185,18 +184,91 @@ async fn run_from_store(
     Ok(out)
 }
 
+/// The commit that last changed `file`, if it is tracked and has no
+/// uncommitted changes. The holdout runs only on committed parameters.
+fn committed_params(file: &Path) -> Result<String> {
+    let git = |args: &[&str]| -> Result<String> {
+        let out = Command::new("git")
+            .args(args)
+            .output()
+            .context("running git")?;
+        if !out.status.success() {
+            bail!(
+                "git {}: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    let f = file.to_str().context("parameters path is not UTF-8")?;
+    git(&["ls-files", "--error-unmatch", f])
+        .with_context(|| format!("{f} is not committed; commit it before the holdout"))?;
+    if !git(&["status", "--porcelain", "--", f])?.is_empty() {
+        bail!("{f} has uncommitted changes; commit them before the holdout");
+    }
+    git(&["log", "-1", "--format=%H", "--", f])
+}
+
+#[derive(Debug, Clone)]
+pub struct RunOptions {
+    pub period: Period,
+    /// Holdout only: the committed parameters file.
+    pub params_file: PathBuf,
+    /// Tuning only: write the flags used to this parameters file.
+    pub save_params: Option<PathBuf>,
+    /// Holdout only: why it is being run again (kept in the report).
+    pub rerun_reason: Option<String>,
+    pub write: bool,
+    pub json_out: Option<PathBuf>,
+}
+
 /// `wws backtest run`.
-pub async fn run(
-    client: &mut Client,
-    a: &ParamArgs,
-    write: bool,
-    json_out: Option<PathBuf>,
-) -> Result<Report> {
+pub async fn run(client: &mut Client, flags: &ParamArgs, o: &RunOptions) -> Result<Report> {
+    let (a, params_commit) = match o.period {
+        Period::Tuning => {
+            if let Some(path) = &o.save_params {
+                std::fs::write(path, serde_json::to_string_pretty(flags)? + "\n")?;
+                eprintln!(
+                    "parameters written to {}; commit them before the holdout",
+                    path.display()
+                );
+            }
+            (flags.clone(), None)
+        }
+        Period::Holdout => {
+            if !flags.symbols.is_empty() {
+                bail!("the holdout runs on every in-scope stock; drop --symbols");
+            }
+            let commit = committed_params(&o.params_file)?;
+            let text = std::fs::read_to_string(&o.params_file)?;
+            let a: ParamArgs = serde_json::from_str(&text)
+                .with_context(|| format!("parsing {}", o.params_file.display()))?;
+            if a != *flags && *flags != default_flags() {
+                eprintln!(
+                    "note: the holdout uses {} only; parameter flags are ignored",
+                    o.params_file.display()
+                );
+            }
+            let previous = holdout_reports()?;
+            if !previous.is_empty() && o.rerun_reason.is_none() {
+                bail!(
+                    "the holdout has already been run ({}). It is run once; to run it again, \
+                     give --rerun-reason and publish the earlier result next to the new one",
+                    previous.join(", ")
+                );
+            }
+            (a, Some(commit))
+        }
+        Period::Live => bail!("live weekends are forecast and scored by `forecast` and `score`"),
+    };
+
     let p = a.to_params()?;
-    let pools = chosen_pools(client, a).await?;
-    let weekends = completed_weekends(p.cutoff)?;
+    let pools = chosen_pools(client, &a).await?;
+    let weekends = completed_weekends(&p, o.period)?;
     eprintln!(
-        "{} weekends ({} to {}), {} pools",
+        "{} period: {} weekends ({} to {}), {} pools",
+        o.period.as_str(),
         weekends.len(),
         weekends
             .first()
@@ -211,14 +283,15 @@ pub async fn run(
     let outcomes = run_from_store(client, &pools, &weekends, &p).await?;
     let report = engine::report(weekends.len(), &outcomes);
 
-    if write {
-        let (f, r) = write_backtest(client, &weekends, &outcomes, a).await?;
+    if o.write {
+        let (f, r) = write_backtest(client, &weekends, &outcomes, &a, &p, &params_commit).await?;
         eprintln!("wrote {f} backtest forecasts and {r} results");
     }
-    let path = json_out.unwrap_or_else(|| {
+    let stamp = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let path = o.json_out.clone().unwrap_or_else(|| {
         PathBuf::from(format!(
-            "reports/backtest/run-{}.json",
-            Utc::now().format("%Y%m%dT%H%M%SZ")
+            "reports/backtest/{}-{stamp}.json",
+            o.period.as_str()
         ))
     });
     if let Some(dir) = path.parent() {
@@ -234,16 +307,50 @@ pub async fn run(
     std::fs::write(
         &path,
         serde_json::to_string_pretty(&json!({
-            "generated_at": Utc::now(), "params": a.as_json(), "report": report, "rows": rows,
+            "generated_at": Utc::now(),
+            "period": o.period.as_str(),
+            "params": a.as_json(),
+            "params_file": (o.period == Period::Holdout).then(|| o.params_file.display().to_string()),
+            "params_commit": params_commit,
+            "rerun_reason": o.rerun_reason,
+            "report": report,
+            "rows": rows,
         }))?,
     )?;
     eprintln!("report written to {}", path.display());
     Ok(report)
 }
 
+fn default_flags() -> ParamArgs {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct P {
+        #[command(flatten)]
+        a: ParamArgs,
+    }
+    P::parse_from(["x"]).a
+}
+
+/// Earlier holdout reports in reports/backtest/.
+fn holdout_reports() -> Result<Vec<String>> {
+    let dir = Path::new("reports/backtest");
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir)? {
+        let name = e?.file_name().to_string_lossy().to_string();
+        if name.starts_with("holdout-") {
+            out.push(name);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
 fn compact(r: &Row) -> serde_json::Value {
     json!({
-        "weekend": r.weekend, "symbol": r.symbol, "label": r.trust.label,
+        "weekend": r.weekend, "period": r.period, "symbol": r.symbol, "label": r.trust.label,
         "failed": r.trust.failed, "implied_gap": r.forecast.implied_gap,
         "actual_gap": r.score.map(|s| s.actual_gap), "hit": r.score.and_then(|s| s.hit),
         "weekend_volume_usd": r.trust_inputs.weekend_volume_usd.round_dp(0),
@@ -251,23 +358,36 @@ fn compact(r: &Row) -> serde_json::Value {
     })
 }
 
+fn t_m_window(p: &Params) -> String {
+    format!(
+        "close of the 1h candle ending {} ET",
+        p.t_m.at.format("%H:%M")
+    )
+}
+
 async fn write_backtest(
     client: &mut Client,
     weekends: &[WeekendWindow],
     outcomes: &[Outcome],
     a: &ParamArgs,
+    p: &Params,
+    params_commit: &Option<String>,
 ) -> Result<(u64, u64)> {
-    let wrows: Vec<WeekendRow> = weekends
+    let wrows = weekends
         .iter()
-        .map(|w| WeekendRow {
-            friday_date: w.id.0,
-            friday_close_at: w.last_close_at,
-            cutoff_at: w.cutoff_at,
-            monday_session: w.next_session,
-            monday_open_at: w.next_open_at,
+        .map(|w| {
+            Ok(WeekendRow {
+                friday_date: w.id.0,
+                friday_close_at: w.last_close_at,
+                cutoff_at: w.cutoff_at,
+                monday_session: w.next_session,
+                monday_open_at: w.next_open_at,
+                t_m_at: w.t_m_at(p.t_m)?,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
     let params = a.as_json();
+    let window = t_m_window(p);
     let rows: Vec<BacktestRow> = outcomes
         .iter()
         .filter_map(|o| match o {
@@ -277,26 +397,23 @@ async fn write_backtest(
         .map(|r| BacktestRow {
             friday_date: r.weekend,
             stock_id: r.stock_id,
-            c_f: r.forecast.c_f,
             t_f: r.forecast.t_f,
             t_s: r.forecast.t_s,
             implied_gap: r.forecast.implied_gap,
             label: r.trust.label.as_str(),
             trust: json!({"inputs": r.trust_inputs, "result": r.trust}),
-            inputs: json!({"params": params, "at_close": r.price_at_close,
-                           "at_cutoff": r.price_at_cutoff}),
+            inputs: json!({"period": r.period, "params": params, "params_commit": params_commit,
+                           "at_close": r.price_at_close, "at_cutoff": r.price_at_cutoff,
+                           "at_t_m": r.price_at_t_m}),
             raw_ids: r.raw_ids.clone(),
-            score: match (r.score, r.open_bar_id) {
-                (Some(s), Some(bar)) => Some(BacktestScore {
-                    open_bar_id: bar,
-                    actual_open: s.actual_open,
-                    actual_gap: s.actual_gap,
-                    hit: s.hit,
-                    abs_error: s.abs_error,
-                    naive_abs_error: s.naive_abs_error,
-                }),
-                _ => None,
-            },
+            score: r.score.map(|s| BacktestScore {
+                t_m: s.t_m,
+                t_m_window: window.clone(),
+                actual_gap: s.actual_gap,
+                hit: s.hit,
+                abs_error: s.abs_error,
+                naive_abs_error: s.naive_abs_error,
+            }),
         })
         .collect();
     Ok(market::replace_backtest(client, &wrows, &rows).await?)
@@ -327,6 +444,20 @@ pub async fn replay(client: &Client, a: &ParamArgs, weekend: NaiveDate) -> Resul
     run_from_store(client, &pools, &[w], &p).await
 }
 
+/// `wws backtest record-fixture`: fetch one weekend's candles live into a
+/// fixture file. Nothing is written to Neon.
+pub async fn record_fixture(
+    client: &Client,
+    a: &ParamArgs,
+    weekend: NaiveDate,
+    out: &Path,
+) -> Result<usize> {
+    let p = a.to_params()?;
+    let w = window_for(weekend, p.cutoff)?;
+    let pools = chosen_pools(client, a).await?;
+    crate::fixture::record(&pools, &w, &p, &coingecko()?, out).await
+}
+
 pub fn print_report(r: &Report) {
     let pct =
         |d: Option<Decimal>| d.map_or("-".into(), |x| format!("{:.1}%", x * Decimal::from(100)));
@@ -342,8 +473,8 @@ pub fn print_report(r: &Report) {
         )
     };
     println!(
-        "{} weekends, {} forecasts, {} scored",
-        r.weekends, r.forecasts, r.scored
+        "{} weekends, {} forecasts, {} scored, {} with no T_M",
+        r.weekends, r.forecasts, r.scored, r.unscored
     );
     println!("skipped: {:?}", r.skipped);
     println!("gate failures: {:?}", r.gate_failures);
@@ -362,24 +493,22 @@ pub fn print_report(r: &Report) {
 pub fn print_replay(outcomes: &[Outcome]) {
     let pct = |d: Decimal| format!("{:+.2}%", d * Decimal::from(100));
     println!(
-        "{:<8} {:<7} {:>10} {:>10} {:>10} {:>8} {:>10} {:>10} {:>8}  hit",
-        "symbol", "label", "C_F", "T_F", "T_S", "ĝ", "implied", "open", "g"
+        "{:<8} {:<7} {:<8} {:>10} {:>10} {:>8} {:>10} {:>8}  hit",
+        "symbol", "label", "period", "T_F", "T_S", "ĝ", "T_M", "g"
     );
     for o in outcomes {
         match o {
             Outcome::Forecast(r) => {
                 let f = &r.forecast;
                 println!(
-                    "{:<8} {:<7} {:>10.2} {:>10.2} {:>10.2} {:>8} {:>10.2} {:>10} {:>8}  {}",
+                    "{:<8} {:<7} {:<8} {:>10.2} {:>10.2} {:>8} {:>10} {:>8}  {}",
                     r.symbol,
                     r.trust.label.as_str(),
-                    f.c_f,
+                    r.period.as_str(),
                     f.t_f,
                     f.t_s,
                     pct(f.implied_gap),
-                    f.implied_open,
-                    r.score
-                        .map_or("-".into(), |s| format!("{:.2}", s.actual_open)),
+                    r.score.map_or("-".into(), |s| format!("{:.2}", s.t_m)),
                     r.score.map_or("-".into(), |s| pct(s.actual_gap)),
                     r.score
                         .and_then(|s| s.hit)
@@ -389,23 +518,4 @@ pub fn print_replay(outcomes: &[Outcome]) {
             Outcome::Skipped { symbol, reason, .. } => println!("{symbol:<8} skipped: {reason:?}"),
         }
     }
-}
-
-/// `wws backtest record-fixture`: fetch one weekend live into a fixture file.
-pub async fn record_fixture(
-    client: &Client,
-    a: &ParamArgs,
-    weekend: NaiveDate,
-    out: &std::path::Path,
-) -> Result<usize> {
-    let p = a.to_params()?;
-    let w = window_for(weekend, p.cutoff)?;
-    let pools = chosen_pools(client, a).await?;
-    let cg = wws_ingest::coingecko::CoinGecko::new(
-        &std::env::var("COINGECKO_API_KEY").context("COINGECKO_API_KEY is not set")?,
-    )?;
-    let massive = wws_ingest::massive::Massive::new(
-        &std::env::var("MASSIVE_API_KEY").context("MASSIVE_API_KEY is not set")?,
-    )?;
-    crate::fixture::record(&pools, &w, &p, &cg, &massive, out).await
 }

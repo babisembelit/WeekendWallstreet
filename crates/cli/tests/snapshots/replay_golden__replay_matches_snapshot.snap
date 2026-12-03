@@ -1,0 +1,370 @@
+---
+source: crates/cli/tests/replay_golden.rs
+expression: outcomes
+---
+[
+  {
+    "Forecast": {
+      "weekend": "2026-11-20",
+      "period": "holdout",
+      "stock_id": 35,
+      "symbol": "NVDAX",
+      "forecast": {
+        "t_f": "125.71625462098250099618601206",
+        "t_s": "134.40262258759537725195229774",
+        "implied_gap": "0.0690950266757556567367760536"
+      },
+      "trust_inputs": {
+        "weekend_volume_usd": "6222904.970406888824483",
+        "active_hours": 52,
+        "reserve_usd": null,
+        "dispersion_at_close": "0.004061647654131397244672761",
+        "dispersion_at_cutoff": "0.0029663774675635983115535819",
+        "staleness_at_close": [
+          0,
+          0
+        ],
+        "staleness_at_cutoff": [
+          0,
+          0
+        ]
+      },
+      "trust": {
+        "label": "signal",
+        "failed": [],
+        "skipped": [
+          "depth"
+        ]
+      },
+      "price_at_close": {
+        "at": "2026-11-20T21:00:00Z",
+        "price": "125.71625462098250099618601206",
+        "pools": [
+          {
+            "pool": "49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6",
+            "price": "125.59689804270728",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "4281042.536023823834"
+          },
+          {
+            "pool": "B4VFURUHHzyt8YzBGBV9jiarBvjh1EbMAbRNBnNqaxUD",
+            "price": "126.08265422545873",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "97175.69115913796825"
+          },
+          {
+            "pool": "38rXq2BuwdNcfnwydw6S2srpNK9N4gVzf39f69suPMsF",
+            "price": "126.22686975164989",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "877164.8750384020748"
+          },
+          {
+            "pool": "4KqQN6u1pFKroFE2jVEhoepAMRKPcuAzWVDCgm9zRBYN",
+            "price": "126.22686975165",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "53801.37565562502708"
+          }
+        ],
+        "dispersion": "0.004061647654131397244672761",
+        "volume_usd": "5309184.47787698890413"
+      },
+      "price_at_cutoff": {
+        "at": "2026-11-23T01:00:00Z",
+        "price": "134.40262258759537725195229774",
+        "pools": [
+          {
+            "pool": "49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6",
+            "price": "134.3418228547508",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "1783088.311989691453"
+          },
+          {
+            "pool": "B4VFURUHHzyt8YzBGBV9jiarBvjh1EbMAbRNBnNqaxUD",
+            "price": "134.69246736946852",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "591576.9729240726835"
+          },
+          {
+            "pool": "38rXq2BuwdNcfnwydw6S2srpNK9N4gVzf39f69suPMsF",
+            "price": "134.23709010098975",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "359122.2581972733970"
+          },
+          {
+            "pool": "4KqQN6u1pFKroFE2jVEhoepAMRKPcuAzWVDCgm9zRBYN",
+            "price": "134.00393367637008",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "9049.173866360538394"
+          }
+        ],
+        "dispersion": "0.0029663774675635983115535819",
+        "volume_usd": "2742836.716977398071894"
+      },
+      "t_m_at": "2026-11-23T16:00:00Z",
+      "price_at_t_m": {
+        "at": "2026-11-23T16:00:00Z",
+        "price": "168.08117337064591282849476414",
+        "pools": [
+          {
+            "pool": "49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6",
+            "price": "168.0391893937609",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "22251104.195730813625"
+          },
+          {
+            "pool": "B4VFURUHHzyt8YzBGBV9jiarBvjh1EbMAbRNBnNqaxUD",
+            "price": "169.21167829456925",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "1083582.3977610751185"
+          },
+          {
+            "pool": "38rXq2BuwdNcfnwydw6S2srpNK9N4gVzf39f69suPMsF",
+            "price": "167.99088820865353",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "3305502.601138065237"
+          },
+          {
+            "pool": "4KqQN6u1pFKroFE2jVEhoepAMRKPcuAzWVDCgm9zRBYN",
+            "price": "168.1271330663239",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "166068.242433371755628"
+          }
+        ],
+        "dispersion": "0.0067259461678696918332421303",
+        "volume_usd": "26806257.437063325736128"
+      },
+      "score": {
+        "t_m": "168.08117337064591282849476414",
+        "actual_gap": "0.3369883940417085295398665058",
+        "hit": true,
+        "abs_error": "0.2678933673659528728030904522",
+        "naive_abs_error": "0.3369883940417085295398665058",
+        "captured": "0.2050368140191910369545145502"
+      },
+      "raw_ids": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  {
+    "Forecast": {
+      "weekend": "2026-11-20",
+      "period": "holdout",
+      "stock_id": 41,
+      "symbol": "SPYX",
+      "forecast": {
+        "t_f": "692.1091125953318317191925879",
+        "t_s": "710.1456567346682301958106701",
+        "implied_gap": "0.0260602610355777190507893443"
+      },
+      "trust_inputs": {
+        "weekend_volume_usd": "1911291.264911437385254685",
+        "active_hours": 52,
+        "reserve_usd": null,
+        "dispersion_at_close": "0.001990520336322651393289734",
+        "dispersion_at_cutoff": "0.0042531675456070988376970976",
+        "staleness_at_close": [
+          0,
+          0
+        ],
+        "staleness_at_cutoff": [
+          0,
+          0
+        ]
+      },
+      "trust": {
+        "label": "signal",
+        "failed": [],
+        "skipped": [
+          "depth"
+        ]
+      },
+      "price_at_close": {
+        "at": "2026-11-20T21:00:00Z",
+        "price": "692.1091125953318317191925879",
+        "pools": [
+          {
+            "pool": "6truu3rZuiB9rKQg4VYC3Dt3QwV7DgwGqXrYUcrvnDDE",
+            "price": "692.9726026050984",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "1266162.94824711192654"
+          },
+          {
+            "pool": "7a8xxAJBELDo6P9dikSYctdw6ce8F4mWr3ahcAD8Ao49",
+            "price": "690.7314553317566",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "183097.2212575389944654"
+          },
+          {
+            "pool": "BS9uyGV6XmNnPkM4f3xgxCdQEaFv7RSKs6fwrpvYHxfL",
+            "price": "691.1584892931688",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "900771.7933301458326"
+          },
+          {
+            "pool": "7sHMnvE7WqP7vQFWJGEnMT4vZg6Za9K7PpddDoXJCqME",
+            "price": "692.9726026050984",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "17627.09094093428619948"
+          }
+        ],
+        "dispersion": "0.001990520336322651393289734",
+        "volume_usd": "2367659.05377573103980488"
+      },
+      "price_at_cutoff": {
+        "at": "2026-11-23T01:00:00Z",
+        "price": "710.1456567346682301958106701",
+        "pools": [
+          {
+            "pool": "6truu3rZuiB9rKQg4VYC3Dt3QwV7DgwGqXrYUcrvnDDE",
+            "price": "712.3237052928664",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "308085.495326026609346"
+          },
+          {
+            "pool": "7a8xxAJBELDo6P9dikSYctdw6ce8F4mWr3ahcAD8Ao49",
+            "price": "707.1252882747905",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "46626.78606464635776"
+          },
+          {
+            "pool": "BS9uyGV6XmNnPkM4f3xgxCdQEaFv7RSKs6fwrpvYHxfL",
+            "price": "708.5102752597979",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "324468.7591427663939"
+          },
+          {
+            "pool": "7sHMnvE7WqP7vQFWJGEnMT4vZg6Za9K7PpddDoXJCqME",
+            "price": "710.3344486296869",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "2304.669883753781006473"
+          }
+        ],
+        "dispersion": "0.0042531675456070988376970976",
+        "volume_usd": "681485.710417193142012473"
+      },
+      "t_m_at": "2026-11-23T16:00:00Z",
+      "price_at_t_m": {
+        "at": "2026-11-23T16:00:00Z",
+        "price": "726.22913592205061452155459893",
+        "pools": [
+          {
+            "pool": "6truu3rZuiB9rKQg4VYC3Dt3QwV7DgwGqXrYUcrvnDDE",
+            "price": "726.2956927930709",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "807860.374129545225246"
+          },
+          {
+            "pool": "7a8xxAJBELDo6P9dikSYctdw6ce8F4mWr3ahcAD8Ao49",
+            "price": "728.9891860674206",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "81281.56044035310464"
+          },
+          {
+            "pool": "BS9uyGV6XmNnPkM4f3xgxCdQEaFv7RSKs6fwrpvYHxfL",
+            "price": "725.8350870599098",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "668522.5622855005579"
+          },
+          {
+            "pool": "7sHMnvE7WqP7vQFWJGEnMT4vZg6Za9K7PpddDoXJCqME",
+            "price": "724.7089888402097",
+            "staleness": [
+              0,
+              0
+            ],
+            "volume_usd": "9656.49089086530192"
+          }
+        ],
+        "dispersion": "0.003800522464395085725453495",
+        "volume_usd": "1567320.987746264189706"
+      },
+      "score": {
+        "t_m": "726.22913592205061452155459893",
+        "actual_gap": "0.0492986188243823406798554091",
+        "hit": true,
+        "abs_error": "0.0232383577888046216290660648",
+        "naive_abs_error": "0.0492986188243823406798554091",
+        "captured": "0.5286205102096838802408364311"
+      },
+      "raw_ids": [
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  }
+]

@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use wws_core::weekend::WeekendWindow;
 use wws_db::market::PoolRef;
 use wws_ingest::coingecko::CoinGecko;
-use wws_ingest::massive::Massive;
 use wws_ingest::{MemorySink, RawRecord};
 
 use crate::data::{self, Span};
@@ -76,15 +75,14 @@ pub struct Fixture {
     pub responses: Vec<FixtureResponse>,
 }
 
-/// Candles in `[from, to)` and bars from the last session to the next one.
-pub fn span_for(first: &WeekendWindow, last: &WeekendWindow, p: &Params) -> Span {
+/// Candles from enough before the first Friday close to price it, through
+/// the last weekend's T_M candle.
+pub fn span_for(first: &WeekendWindow, last: &WeekendWindow, p: &Params) -> Result<Span> {
     let lead = p.price.volume_window + p.price.max_staleness + chrono::TimeDelta::hours(2);
-    Span {
+    Ok(Span {
         from: first.last_close_at - lead,
-        to: last.next_open_at,
-        bars_from: first.last_session,
-        bars_to: last.next_session,
-    }
+        to: last.t_m_at(p.t_m)?,
+    })
 }
 
 /// Drops candles the replay doesn't need from a recorded OHLCV page, keeping
@@ -103,11 +101,10 @@ fn trim_ohlcv(body: &mut serde_json::Value, from: DateTime<Utc>) {
 }
 
 fn to_response(r: &RawRecord, from: DateTime<Utc>) -> Result<FixtureResponse> {
-    let base = match r.source {
-        wws_ingest::Source::CoinGecko => wws_ingest::coingecko::BASE_URL,
-        wws_ingest::Source::Massive => wws_ingest::massive::BASE_URL,
-    };
-    let url = relative_path(&r.url, base);
+    if r.source != wws_ingest::Source::CoinGecko {
+        anyhow::bail!("fixtures hold CoinGecko responses only (N-9)");
+    }
+    let url = relative_path(&r.url, wws_ingest::coingecko::BASE_URL);
     let mut body: serde_json::Value =
         serde_json::from_str(&r.body).context("recorded body is not JSON")?;
     if url.ends_with("/ohlcv/hour") {
@@ -135,12 +132,11 @@ pub async fn record(
     w: &WeekendWindow,
     p: &Params,
     cg: &CoinGecko,
-    massive: &Massive,
     out: &Path,
 ) -> Result<usize> {
-    let span = span_for(w, w, p);
+    let span = span_for(w, w, p)?;
     let sink = MemorySink::default();
-    data::fetch_stock_window(&sink, cg, massive, pools, span).await?;
+    data::fetch_stock_window(&sink, cg, pools, span).await?;
     let responses = sink
         .records()
         .iter()
@@ -165,13 +161,11 @@ pub async fn replay(
     w: &WeekendWindow,
     p: &Params,
     cg: &CoinGecko,
-    massive: &Massive,
 ) -> Result<Vec<Outcome>> {
     let pools: Vec<PoolRef> = fx.pools.iter().map(PoolRef::from).collect();
     let sink = MemorySink::default();
-    let (mut candles, mut bars) =
-        data::fetch_stock_window(&sink, cg, massive, &pools, span_for(w, w, p)).await?;
-    let stocks = data::group(&pools, &mut candles, &mut bars);
+    let mut candles = data::fetch_stock_window(&sink, cg, &pools, span_for(w, w, p)?).await?;
+    let stocks = data::group(&pools, &mut candles);
     Ok(engine::run_weekend(w, &stocks, p))
 }
 

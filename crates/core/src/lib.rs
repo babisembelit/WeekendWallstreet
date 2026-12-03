@@ -8,5 +8,6 @@
 pub mod calendar;
 pub mod gap;
 pub mod price;
+pub mod split;
 pub mod trust;
 pub mod weekend;

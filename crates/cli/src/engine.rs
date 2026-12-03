@@ -1,23 +1,26 @@
 //! The forecast engine: one weekend, many stocks, no I/O.
 //!
-//! For each stock: C_F from the last session's bar, T_F and T_S from its pools'
-//! hourly candles at the close and at the cutoff, the trust gates over the
-//! weekend so far, then the score against the next session's open if known.
-//! Every number keeps the raw_responses ids behind it (N-1).
+//! For each stock: T_F and T_S from its pools' hourly candles at Friday's close
+//! and at the Sunday cutoff, the trust gates over the weekend so far, then the
+//! score against T_M, the token's price after Monday's open, if known. Only
+//! CoinGecko pool data goes in; no equity price (N-9). Every number keeps the
+//! raw_responses ids behind it (N-1).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{NaiveDate, TimeDelta};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use rust_decimal::Decimal;
 use serde::Serialize;
 use wws_core::gap::{self, Forecast, Score, ScoreRule, Summary};
-use wws_core::price::{self, Candle, PoolCandles, PricePoint, PriceRule};
+use wws_core::price::{self, Candle, CandleField, PoolCandles, PricePoint, PriceRule};
+use wws_core::split::{self, Period};
 use wws_core::trust::{self, TrustFloors, TrustInputs, TrustLabel, TrustResult};
-use wws_core::weekend::{CutoffRule, WeekendWindow};
+use wws_core::weekend::{CutoffRule, TmRule, WeekendWindow};
 
 #[derive(Debug, Clone, Default)]
 pub struct Params {
     pub cutoff: CutoffRule,
+    pub t_m: TmRule,
     pub price: PriceRule,
     pub score: ScoreRule,
     pub floors: TrustFloors,
@@ -31,22 +34,12 @@ pub struct PoolSeries {
     pub raw_ids: Vec<i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bar {
-    pub id: i64,
-    pub open: Decimal,
-    pub close: Decimal,
-    pub raw_id: i64,
-}
-
 /// Everything the engine knows about one stock. Pools deepest first.
 #[derive(Debug, Clone)]
 pub struct StockData {
     pub stock_id: i32,
     pub symbol: String,
-    pub ticker: String,
     pub pools: Vec<PoolSeries>,
-    pub bars: BTreeMap<NaiveDate, Bar>,
     /// Live only; None in the backtest.
     pub reserve_usd: Option<Decimal>,
 }
@@ -54,8 +47,6 @@ pub struct StockData {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Skip {
-    /// The equities API has no bar for the last session.
-    NoFridayClose,
     /// No pool had a fresh enough price at the close.
     NoTokenPriceAtClose,
     /// No pool had a fresh enough price at the cutoff.
@@ -65,6 +56,7 @@ pub enum Skip {
 #[derive(Debug, Clone, Serialize)]
 pub struct Row {
     pub weekend: NaiveDate,
+    pub period: Period,
     pub stock_id: i32,
     pub symbol: String,
     pub forecast: Forecast,
@@ -72,10 +64,11 @@ pub struct Row {
     pub trust: TrustResult,
     pub price_at_close: PricePoint,
     pub price_at_cutoff: PricePoint,
-    /// None until the next session's bar exists.
+    pub t_m_at: DateTime<Utc>,
+    /// None until a pool has a candle that starts after the open and ends at
+    /// or before `t_m_at`.
+    pub price_at_t_m: Option<PricePoint>,
     pub score: Option<Score>,
-    #[serde(skip)]
-    pub open_bar_id: Option<i64>,
     pub raw_ids: Vec<i64>,
 }
 
@@ -99,9 +92,6 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
         symbol: s.symbol.clone(),
         reason,
     };
-    let Some(friday) = s.bars.get(&w.last_session) else {
-        return skip(Skip::NoFridayClose);
-    };
     let pools: Vec<PoolCandles<'_>> = s
         .pools
         .iter()
@@ -116,7 +106,7 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
     let Some(at_cutoff) = price::price_at(&pools, w.cutoff_at, &p.price) else {
         return skip(Skip::NoTokenPriceAtCutoff);
     };
-    let Some(forecast) = gap::forecast(friday.close, at_close.price, at_cutoff.price) else {
+    let Some(forecast) = gap::forecast(at_close.price, at_cutoff.price) else {
         return skip(Skip::NoTokenPriceAtClose);
     };
 
@@ -138,20 +128,30 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
     };
     let trust = trust::assess(&trust_inputs, &p.floors);
 
-    let monday = s.bars.get(&w.next_session);
-    let score = monday.and_then(|b| gap::score(&forecast, b.open, &p.score));
+    // T_M: only a candle that starts at or after the open and ends by t_m_at,
+    // so no pre-open weekend trade can stand in for the re-pegged price.
+    let t_m_at = w.t_m_at(p.t_m).expect("next session is a calendar session");
+    let t_m_rule = PriceRule {
+        field: CandleField::LastClose,
+        max_staleness: (t_m_at - w.next_open_at - TimeDelta::hours(1)).max(TimeDelta::zero()),
+        ..p.price
+    };
+    let at_t_m = price::price_at(&pools, t_m_at, &t_m_rule);
+    let score = at_t_m
+        .as_ref()
+        .and_then(|pp| gap::score(&forecast, pp.price, &p.score));
 
     let mut raw: BTreeSet<i64> = BTreeSet::new();
-    raw.insert(friday.raw_id);
-    if let Some(b) = monday {
-        raw.insert(b.raw_id);
-    }
     for pp in [&at_close, &at_cutoff] {
-        raw.extend(candle_raw_ids(s, pp, p));
+        raw.extend(candle_raw_ids(s, pp, &p.price));
+    }
+    if let Some(pp) = &at_t_m {
+        raw.extend(candle_raw_ids(s, pp, &t_m_rule));
     }
 
     Outcome::Forecast(Box::new(Row {
         weekend: w.id.0,
+        period: split::period_of(w.id.0),
         stock_id: s.stock_id,
         symbol: s.symbol.clone(),
         forecast,
@@ -159,16 +159,17 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
         trust,
         price_at_close: at_close,
         price_at_cutoff: at_cutoff,
+        t_m_at,
+        price_at_t_m: at_t_m,
         score,
-        open_bar_id: monday.map(|b| b.id),
         raw_ids: raw.into_iter().collect(),
     }))
 }
 
 /// Raw ids of the candles a price used: the last one ending at or before the
 /// instant in each contributing pool (and the VWAP window's, if any).
-fn candle_raw_ids(s: &StockData, pp: &PricePoint, p: &Params) -> Vec<i64> {
-    let window = match p.price.field {
+fn candle_raw_ids(s: &StockData, pp: &PricePoint, rule: &PriceRule) -> Vec<i64> {
+    let window = match rule.field {
         price::CandleField::LastClose => TimeDelta::hours(1),
         price::CandleField::Vwap { window } => window,
     };
@@ -193,8 +194,11 @@ pub struct Report {
     pub weekends: usize,
     pub forecasts: usize,
     pub scored: usize,
+    /// Forecasts with no T_M (no pool traded in the T_M candle).
+    pub unscored: usize,
     pub skipped: BTreeMap<String, usize>,
     pub overall: Summary,
+    pub by_period: BTreeMap<String, Summary>,
     pub by_label: BTreeMap<String, Summary>,
     /// Per stock, Signal-labelled weekends only.
     pub signal_by_stock: BTreeMap<String, Summary>,
@@ -230,6 +234,13 @@ pub fn report(weekends: usize, outcomes: &[Outcome]) -> Report {
                 .filter_map(|r| r.score.as_ref()),
         )
     };
+    let mut by_period = BTreeMap::new();
+    for period in [Period::Tuning, Period::Holdout, Period::Live] {
+        let s = summarize(&|r| r.period == period);
+        if s.n > 0 {
+            by_period.insert(period.as_str().to_string(), s);
+        }
+    }
     let mut by_label = BTreeMap::new();
     for label in [TrustLabel::Signal, TrustLabel::Mixed, TrustLabel::Noise] {
         let s = summarize(&|r| r.trust.label == label);
@@ -252,8 +263,10 @@ pub fn report(weekends: usize, outcomes: &[Outcome]) -> Report {
         weekends,
         forecasts: rows.len(),
         scored: scored.len(),
+        unscored: rows.len() - scored.len(),
         skipped,
         overall: summarize(&|_| true),
+        by_period,
         by_label,
         signal_by_stock,
         all_by_stock,
@@ -264,7 +277,6 @@ pub fn report(weekends: usize, outcomes: &[Outcome]) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
     use rust_decimal_macros::dec;
     use wws_core::weekend::WeekendWindow;
 
@@ -272,20 +284,14 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
 
-    /// Flat candles every hour from `from` for `hours`, all at `price` except
-    /// that the price steps to `later` from `step_at` on.
-    fn series(
-        from: DateTime<Utc>,
-        hours: i64,
-        price: Decimal,
-        later: Decimal,
-        step_at: DateTime<Utc>,
-    ) -> PoolSeries {
+    /// Hourly candles from `from` for `hours`. The price is `fri` until
+    /// `step_at`, then `sun`, then `mon` from `mon_at` on. One raw page per day.
+    fn series(from: DateTime<Utc>, hours: i64, steps: &[(DateTime<Utc>, Decimal)]) -> PoolSeries {
         let mut candles = Vec::new();
         let mut raw_ids = Vec::new();
         for h in 0..hours {
             let at = from + TimeDelta::hours(h);
-            let p = if at >= step_at { later } else { price };
+            let p = steps.iter().rev().find(|(t, _)| at >= *t).unwrap().1;
             candles.push(Candle {
                 at,
                 open: p,
@@ -294,7 +300,7 @@ mod tests {
                 close: p,
                 volume_usd: dec!(5000),
             });
-            raw_ids.push(1000 + h / 24); // one raw page per day
+            raw_ids.push(1000 + h / 24);
         }
         PoolSeries {
             address: "pool".into(),
@@ -303,98 +309,97 @@ mod tests {
         }
     }
 
-    fn stock(w: &WeekendWindow, monday_open: Option<Decimal>) -> StockData {
+    fn stock(w: &WeekendWindow, through_monday: bool) -> StockData {
         let start = w.last_close_at - TimeDelta::hours(24);
-        let mut bars = BTreeMap::new();
-        bars.insert(
-            w.last_session,
-            Bar {
-                id: 1,
-                open: dec!(99),
-                close: dec!(100),
-                raw_id: 7,
-            },
-        );
-        if let Some(o) = monday_open {
-            bars.insert(
-                w.next_session,
-                Bar {
-                    id: 2,
-                    open: o,
-                    close: o,
-                    raw_id: 8,
-                },
-            );
-        }
+        let end = if through_monday {
+            w.next_open_at + TimeDelta::hours(4)
+        } else {
+            w.cutoff_at + TimeDelta::hours(1)
+        };
         StockData {
             stock_id: 1,
             symbol: "TESTX".into(),
-            ticker: "TEST".into(),
-            // Token at 101 (1% premium) through Friday, 103.02 from Saturday noon UTC.
+            // 101 through Friday, 103.02 from Saturday, 102.515 from the open.
             pools: vec![series(
                 start,
-                100,
-                dec!(101),
-                dec!(103.02),
-                w.last_close_at + TimeDelta::hours(20),
+                (end - start).num_hours(),
+                &[
+                    (start, dec!(101)),
+                    (w.last_close_at + TimeDelta::hours(20), dec!(103.02)),
+                    (w.next_open_at, dec!(102.515)),
+                ],
             )],
-            bars,
             reserve_usd: None,
         }
     }
 
     #[test]
-    fn forecasts_and_scores_one_stock() {
+    fn forecasts_and_scores_one_stock_on_t_m() {
         let w = WeekendWindow::for_saturday(d(2026, 12, 5), CutoffRule::default()).unwrap();
-        let out = run_weekend(&w, &[stock(&w, Some(dec!(101.5)))], &Params::default());
+        let out = run_weekend(&w, &[stock(&w, true)], &Params::default());
         let Outcome::Forecast(r) = &out[0] else {
             panic!("{out:?}")
         };
-        // ĝ = 103.02 / 101 − 1 = 2%; the 1% premium doesn't count.
+        assert_eq!(r.period, Period::Live);
+        // ĝ = 103.02 / 101 − 1 = 2%.
         assert_eq!(r.forecast.implied_gap, dec!(0.02));
-        assert_eq!(r.forecast.implied_open, dec!(102.00));
+        // T_M is the 10:00–11:00 ET candle's close (16:00 UTC in December).
+        let tm = r.price_at_t_m.as_ref().unwrap();
+        assert_eq!(tm.price, dec!(102.515));
+        assert_eq!(tm.pools[0].staleness, TimeDelta::zero());
         let s = r.score.unwrap();
-        assert_eq!(s.actual_gap, dec!(0.015));
+        assert_eq!(s.actual_gap, dec!(0.015)); // 102.515 / 101 − 1
         assert_eq!(s.hit, Some(true));
         assert_eq!(r.trust.label, TrustLabel::Signal);
-        assert!(r.raw_ids.contains(&7) && r.raw_ids.contains(&8));
         assert!(
-            r.raw_ids.iter().any(|id| *id >= 1000),
-            "candle raw ids kept"
+            r.raw_ids.iter().all(|id| *id >= 1000),
+            "candle raw ids only"
         );
-        assert_eq!(r.open_bar_id, Some(2));
     }
 
     #[test]
-    fn unscored_without_monday_bar_and_skips_are_explained() {
+    fn pre_open_trades_never_give_t_m() {
         let w = WeekendWindow::for_saturday(d(2026, 12, 5), CutoffRule::default()).unwrap();
-        let s = stock(&w, None);
+        let mut s = stock(&w, true);
+        // Drop every candle from the open on: the last trade is before 9:30 ET.
+        let keep = s.pools[0]
+            .candles
+            .iter()
+            .take_while(|c| c.at < w.next_open_at - TimeDelta::hours(1))
+            .count();
+        s.pools[0].candles.truncate(keep);
+        s.pools[0].raw_ids.truncate(keep);
+        let out = run_weekend(&w, &[s], &Params::default());
+        let Outcome::Forecast(r) = &out[0] else {
+            panic!()
+        };
+        assert!(r.price_at_t_m.is_none());
+        assert!(r.score.is_none());
+    }
+
+    #[test]
+    fn unscored_without_monday_candles_and_skips_are_explained() {
+        let w = WeekendWindow::for_saturday(d(2026, 12, 5), CutoffRule::default()).unwrap();
+        let s = stock(&w, false);
         let out = run_weekend(&w, std::slice::from_ref(&s), &Params::default());
         let Outcome::Forecast(r) = &out[0] else {
             panic!()
         };
         assert!(r.score.is_none());
+        let rep = report(1, &out);
+        assert_eq!((rep.forecasts, rep.scored, rep.unscored), (1, 0, 1));
 
-        let mut no_friday = s.clone();
-        no_friday.bars.clear();
         let mut no_candles = s;
         no_candles.pools[0].candles.clear();
         no_candles.pools[0].raw_ids.clear();
-        let out = run_weekend(&w, &[no_friday, no_candles], &Params::default());
-        let reasons: Vec<_> = out
-            .iter()
-            .map(|o| match o {
-                Outcome::Skipped { reason, .. } => *reason,
-                _ => panic!(),
-            })
-            .collect();
-        assert_eq!(
-            reasons,
-            vec![Skip::NoFridayClose, Skip::NoTokenPriceAtClose]
-        );
-
-        let rep = report(1, &out);
-        assert_eq!(rep.forecasts, 0);
-        assert_eq!(rep.skipped["NoFridayClose"], 1);
+        let out = run_weekend(&w, &[no_candles], &Params::default());
+        assert!(matches!(
+            out[0],
+            Outcome::Skipped {
+                reason: Skip::NoTokenPriceAtClose,
+                ..
+            }
+        ));
+        assert_eq!(report(1, &out).skipped["NoTokenPriceAtClose"], 1);
     }
 }

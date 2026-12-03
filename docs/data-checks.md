@@ -96,4 +96,4 @@ All 12 rows agree to the cent.
 
 **Caveat:** Nasdaq.com's "Open" may come from the same consolidated feed. This shows the sources agree; it is not an independent check of each exchange's opening auction.
 
-**Decision for the `score` job:** use the daily bar's `o`. The free plan is end-of-day only, so run `score` after Monday's close.
+**Superseded (3 Dec 2026):** Massive's free plan is personal, non-commercial use only, so its prices can't be shown on a public site. Monday is now scored on the token's own price after the open (T_M, from CoinGecko pool candles), and Massive is a local-only dev tool.

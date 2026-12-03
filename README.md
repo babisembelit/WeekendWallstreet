@@ -1,17 +1,24 @@
 # Weekend Wall Street
 
-Sunday forecasts of Monday's opening gap for US stocks, read from how their tokenized
-versions (xStocks on Solana) trade over the weekend, then scored against the real
-Monday open. Misses included.
+Sunday-night forecasts of where each tokenized US stock (xStocks on Solana) re-pegs on
+Monday, read from how the token trades over the weekend. Mint and redeem pause over
+the weekend and resume at the open, when arbitrage pulls the token back to the stock.
+Every forecast is scored against the token's own price after Monday's open, and the
+track record is public, misses included. Every number comes from CoinGecko onchain data.
 
-> **Status:** MVP in progress for the Long Tail hackathon (submission 15 Dec 2026).
-> The demo is a **backtested** weekend: backtest forecasts were not frozen before the
-> open, so the immutability guarantee (N-1) applies only to live forecasts.
+> **Status:** MVP in progress for the Long Tail hackathon (submission 15 Dec 2026,
+> 23:59 UTC). The demo is the **live** weekend of 12–13 Dec 2026, frozen before the
+> open and scored on Mon 14 Dec (see *Demo weekend rule*). Backtest forecasts are
+> labelled "backtested"; the immutability guarantee (N-1) applies to live forecasts.
+>
+> Monday is scored on the token's own price after the open (T_M), not on an equity
+> open: no free equities source allows showing its prices publicly. The Massive client
+> and `wws check-calendar` are local-only dev tools; nothing in the product or CI uses them.
 
 ## How it works
 
-- **Jobs** (`wws` CLI, run by GitHub Actions) fetch CoinGecko onchain pool data and
-  Massive equity bars, store every raw response, and freeze forecasts in Neon Postgres.
+- **Jobs** (`wws` CLI, run by GitHub Actions) fetch CoinGecko onchain pool data, store every
+  raw response, and freeze forecasts in Neon Postgres.
 - **Website** (Axum on Cloudflare Workers, Askama pages, `plotters` SVG charts) reads
   the database. It never calls external APIs.
 
@@ -20,7 +27,7 @@ Monday open. Misses included.
 | Crate | Path | Purpose |
 |---|---|---|
 | `wws-core` | `crates/core` | Market calendar, weekend windows (New York time), token price from candles, gap and skill math, trust gates. Pure, offline-tested. |
-| `wws-ingest` | `crates/ingest` | CoinGecko and Massive clients: raw response stored before parsing, paced under rate limits, retries with backoff |
+| `wws-ingest` | `crates/ingest` | CoinGecko client (and a local-only Massive client): raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
 | `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| check-calendar \| backtest fetch\|run\|record-fixture \| replay \| forecast \| score` |
@@ -50,8 +57,9 @@ cargo test -p wws-db --test schema -- --ignored
 
 ## Database
 
-Nine tables (see `migrations/0001_init.sql`): `stocks`, `pools`, `raw_responses`,
-`pool_snapshots`, `equity_bars`, `weekends`, `forecasts`, `results`, `calls`.
+Tables (see `migrations/`): `stocks`, `pools`, `raw_responses`, `pool_snapshots`,
+`weekends`, `forecasts`, `results`, `calls`. `equity_bars` is retired (N-9): never
+shown and never used for scoring.
 
 - **Live forecasts are immutable once published (N-1).** A trigger rejects updating,
   deleting or truncating them, and rejects a live forecast published at or after the
@@ -92,17 +100,23 @@ npx wrangler deploy
 - **Weekend window:** from the last close before the weekend (4 pm ET, or 1 pm
   on an early close; Thursday when Friday is a holiday) to the next open (9:30 am
   ET; Tuesday after a Monday holiday). Built in New York time, stored in UTC.
-  The market calendar covers 2025–2027; `wws check-calendar` compares it with
-  the sessions Massive reports.
+  The market calendar covers 2025–2027 (public NYSE schedule).
 - **Cutoff (Q-10):** Sunday 8 pm ET.
 - **Token price (Q-11):** close of the latest hourly candle that ended at or
   before the instant, volume-weighted across the stock's pools; a pool with no
   candle in the last 6 hours gives no price. Never uses a candle that ends after
   the instant.
-- **Math:** ĝ = T_S / T_F − 1, implied open = C_F · (1 + ĝ), actual gap
-  g = O_M / C_F − 1. Skill = 1 − Σ|ĝ − g| / Σ|g| against "opens at Friday's close".
+- **Math:** ĝ = T_S / T_F − 1 (the weekend move), g = T_M / T_F − 1 (where the
+  token re-pegged). T_M is the token price at 11:00 am ET on the next session, the
+  close of the first full hourly candle after the open (Q-24, proposal).
+  Skill = 1 − Σ|ĝ − g| / Σ|g| against the naive guess g = 0.
 - **Near-zero gaps (Q-12):** |g| under 0.1% has no direction; it still counts
   for error and skill.
+- **Tuning and holdout:** gate floors and Q-11/Q-12 are chosen on weekends up to
+  Fri 26 Jun 2026 only. Headline results come from the holdout, 1 Jul – 27 Nov 2026,
+  run once with committed parameters. Tuning results are labelled "in sample".
+- **No equity prices shown:** no third-party equity price, or number derived from
+  one, is stored for display, shown or published (N-9).
 - **Trust gates:** weekend volume, hours with swaps, pool depth (live only),
   disagreement between pools, staleness. Any failure labels the stock Noise.
   Floors are placeholders until the backtest sets them.
@@ -110,31 +124,45 @@ npx wrangler deploy
 ## Backtest and replay
 
 ```bash
-# 1. Bring stored data up to date (incremental; every response is kept in raw_responses).
-#    CoinGecko: deepest 3 pools per stock plus the oldest. Massive: about 13 s per ticker.
+# 1. Bring stored pool candles up to date (incremental; every response is kept in
+#    raw_responses). Deepest 3 pools per stock plus the oldest.
 cargo run -p wws-cli -- backtest fetch                 # all 107 in-scope stocks
 cargo run -p wws-cli -- backtest fetch --symbols NVDAX SPYX
 
-# 2. Forecast and score every completed weekend since launch, from stored data only.
-#    Every Q-10 to Q-12 choice and trust floor is a flag (see --help).
-cargo run -p wws-cli -- backtest run --cutoff 18:00 --price vwap:3 --pools median
-cargo run -p wws-cli -- backtest run --write           # also replace the stored backtest rows
+# 2. Tuning period (to 26 Jun 2026): try parameters. Every Q-10 to Q-12 and Q-24
+#    choice and trust floor is a flag (see --help).
+cargo run -p wws-cli -- backtest run --period tuning --price vwap:3 --pools median
+cargo run -p wws-cli -- backtest run --period tuning --save-params params/backtest.json
 
-# 3. One weekend, from stored data (pass the last session before the weekend).
+# 3. Commit params/backtest.json, then run the holdout (1 Jul – 27 Nov 2026) once.
+#    It reads only the committed file and records its commit in the report.
+cargo run -p wws-cli -- backtest run --period holdout
+
+# 4. One weekend, from stored data (pass the last session before the weekend).
 cargo run -p wws-cli -- replay --weekend 2026-11-20
 ```
 
-`backtest run` writes a JSON report to `reports/backtest/` (git-ignored).
+`backtest run` writes a JSON report to `reports/backtest/` (git-ignored); `--write`
+also replaces that period's stored backtest rows. The holdout refuses to run if its
+parameters file isn't committed, or if a holdout report already exists (unless
+`--rerun-reason` is given, and the earlier result stays published).
 
-The golden test (`crates/cli/tests/replay_golden.rs`) runs one recorded weekend
-(NVDAx and SPYx, 20–23 Nov 2026) through a mock server. Its forecasts, labels and
-scores must match the stored snapshot exactly. If the method changes on purpose,
-re-record with `wws backtest record-fixture --weekend <date> --symbols ...`. Then
-review the diff with `cargo insta review`.
+The golden test (`crates/cli/tests/replay_golden.rs`) runs one recorded weekend of
+CoinGecko pool candles (NVDAx and SPYx, 20–23 Nov 2026) through a mock server. Its
+forecasts, labels and T_M scores must match the stored snapshot exactly. If the method
+changes on purpose, re-record with `wws backtest record-fixture --weekend <date>
+--symbols ...` and review the diff with `cargo insta review`.
 
 ## Demo weekend rule
 
-_TBD (step 14): fixed before looking at results, e.g. "the most recent weekend in the backtest"._
+Fixed on 3 Dec 2026, before any result was known. The demo is the live weekend of
+**Sat 12 – Sun 13 Dec 2026** (`friday_date` 2026-12-11): forecast frozen at the Sunday
+cutoff, scored after Monday's open on Mon 14 Dec. If that weekend can't be frozen or
+scored in time, the demo falls back to the 5–6 Dec live dry run (2026-12-04), and then
+to the backtested weekend of Fri 20 Nov – Mon 23 Nov 2026, the most recent weekend as of
+3 Dec with a full Friday and a regular Monday. Fallbacks follow this order regardless of
+accuracy. Every weekend is shown on the scorecard; the demo weekend is only the one
+walked through in the video.
 
 ## CoinGecko usage
 

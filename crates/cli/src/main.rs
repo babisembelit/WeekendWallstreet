@@ -52,24 +52,38 @@ enum Command {
 
 #[derive(Subcommand)]
 enum BacktestAction {
-    /// Bring candles (CoinGecko) and daily bars (Massive) up to date. Incremental:
-    /// only what isn't stored yet is fetched, and every response is kept.
+    /// Bring pool candles (CoinGecko) up to date. Incremental: only what isn't
+    /// stored yet is fetched, and every response is kept.
     Fetch {
         #[command(flatten)]
         params: wws_jobs::backtest::ParamArgs,
     },
-    /// Forecast and score every completed weekend from stored data. No API calls.
+    /// Forecast and score every completed weekend of one period from stored
+    /// data. No API calls.
     Run {
+        /// `tuning` (to 26 Jun 2026: choose parameters here) or `holdout`
+        /// (1 Jul – 27 Nov 2026: headline numbers, committed parameters, run once).
+        #[arg(long, default_value = "tuning", value_parser = parse_period)]
+        period: wws_core::split::Period,
         #[command(flatten)]
         params: wws_jobs::backtest::ParamArgs,
-        /// Replace the stored backtest forecasts and results with this run.
+        /// Holdout: the committed parameters file it must use.
+        #[arg(long, default_value = "params/backtest.json")]
+        params_file: std::path::PathBuf,
+        /// Tuning: write the parameter flags used to this file, to commit.
+        #[arg(long)]
+        save_params: Option<std::path::PathBuf>,
+        /// Holdout: run it again, giving the reason (kept in the report).
+        #[arg(long)]
+        rerun_reason: Option<String>,
+        /// Replace the stored backtest rows of these weekends with this run.
         #[arg(long)]
         write: bool,
         /// Where to write the JSON report (default: reports/backtest/run-<time>.json).
         #[arg(long)]
         json: Option<std::path::PathBuf>,
     },
-    /// Record one weekend's API responses (live, nothing written to Neon) as a
+    /// Record one weekend's CoinGecko responses (live, nothing written to Neon) as a
     /// fixture for the offline golden replay test.
     RecordFixture {
         /// Last session before the weekend, e.g. 2026-11-27.
@@ -80,6 +94,14 @@ enum BacktestAction {
         #[command(flatten)]
         params: wws_jobs::backtest::ParamArgs,
     },
+}
+
+fn parse_period(s: &str) -> Result<wws_core::split::Period, String> {
+    match s {
+        "tuning" => Ok(wws_core::split::Period::Tuning),
+        "holdout" => Ok(wws_core::split::Period::Holdout),
+        _ => Err("use tuning or holdout".into()),
+    }
 }
 
 async fn db() -> Result<wws_db::Client> {
@@ -115,8 +137,8 @@ async fn main() -> Result<()> {
             let client = db().await?;
             let s = wws_jobs::backtest::fetch(&client, &params).await?;
             println!(
-                "pools fetched: {}, candles added: {}, tickers fetched: {}, bars added: {}",
-                s.pools, s.candles_added, s.tickers, s.bars_added
+                "pools fetched: {}, candles added: {}",
+                s.pools, s.candles_added
             );
             for f in &s.failures {
                 println!("  failed: {f}");
@@ -126,13 +148,25 @@ async fn main() -> Result<()> {
         Command::Backtest {
             action:
                 BacktestAction::Run {
+                    period,
                     params,
+                    params_file,
+                    save_params,
+                    rerun_reason,
                     write,
                     json,
                 },
         } => {
             let mut client = db().await?;
-            let r = wws_jobs::backtest::run(&mut client, &params, write, json).await?;
+            let opts = wws_jobs::backtest::RunOptions {
+                period,
+                params_file,
+                save_params,
+                rerun_reason,
+                write,
+                json_out: json,
+            };
+            let r = wws_jobs::backtest::run(&mut client, &params, &opts).await?;
             wws_jobs::backtest::print_report(&r);
             Ok(())
         }
