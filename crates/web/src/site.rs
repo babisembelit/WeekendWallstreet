@@ -8,9 +8,10 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::model::{self, Summary, Weekend};
+use crate::model::{self, StockHistory, Summary, Weekend};
 use crate::pages::{
-    MessagePage, MethodologyPage, ScorecardPage, WeekendLink, WeekendPage, WelcomePage, STYLE_CSS,
+    MessagePage, MethodologyPage, ScorecardPage, StockPage, WeekendLink, WeekendPage, WelcomePage,
+    STYLE_CSS,
 };
 
 pub type Loaded<T> = Result<T, String>;
@@ -44,6 +45,51 @@ pub fn weekend(links: Loaded<Vec<WeekendLink>>, weekend: Loaded<Option<Weekend>>
         (Ok(links), Ok(None)) if links.is_empty() => page(StatusCode::OK, &WelcomePage::default()),
         (Ok(_), Ok(None)) => not_found(),
         (Err(e), _) | (_, Err(e)) => unavailable(&e),
+    }
+}
+
+/// A plausible token symbol (letters, digits, dot), so junk paths 404 without a query.
+pub fn valid_symbol(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 16 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+}
+
+/// `/stocks/{symbol}`: `weekends` each hold this stock's row.
+pub fn stock(symbol: &str, weekends: Loaded<Vec<Weekend>>) -> Response {
+    match weekends.map(|ws| StockHistory::from_weekends(&ws, symbol)) {
+        Ok(Some(h)) => page(StatusCode::OK, &StockPage::new(h)),
+        Ok(None) => not_found(),
+        Err(e) => unavailable(&e),
+    }
+}
+
+/// `/api/stocks/{symbol}`
+pub fn api_stock(symbol: &str, weekends: Loaded<Vec<Weekend>>) -> Response {
+    match weekends.map(|ws| StockHistory::from_weekends(&ws, symbol)) {
+        Ok(Some(h)) => {
+            let body = serde_json::json!({
+                "symbol": h.symbol,
+                "ticker": h.ticker,
+                "name": h.name,
+                "periods": h.periods().iter().map(|p| serde_json::json!({
+                    "period": p.period,
+                    "signal_weekends": p.signal_weekends,
+                    "summary": ApiSummary::from(p.all.clone()),
+                })).collect::<Vec<_>>(),
+                "weekends": h.entries,
+                "source": SOURCE,
+            });
+            ([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(body)).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "no such stock"})),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
     }
 }
 

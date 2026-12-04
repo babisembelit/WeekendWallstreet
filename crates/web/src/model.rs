@@ -270,6 +270,87 @@ impl Scorecard {
     }
 }
 
+/// One stock across every weekend (P-11).
+#[derive(Debug, Clone, Serialize)]
+pub struct StockHistory {
+    pub symbol: String,
+    pub ticker: String,
+    pub name: String,
+    /// Newest first.
+    pub entries: Vec<StockEntry>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StockEntry {
+    pub friday_date: NaiveDate,
+    pub kind: String,
+    /// live | holdout | tuning
+    pub period: String,
+    #[serde(flatten)]
+    pub row: Row,
+}
+
+/// One period's line on a stock's page.
+#[derive(Debug, Clone, Serialize)]
+pub struct StockPeriod {
+    pub period: String,
+    pub all: Summary,
+    pub signal_weekends: usize,
+}
+
+impl StockHistory {
+    /// From weekends that each hold this stock's row (`source::stock_weekends`,
+    /// or the preview file). None when no weekend has the stock.
+    pub fn from_weekends(weekends: &[Weekend], symbol: &str) -> Option<Self> {
+        let mut entries: Vec<StockEntry> = weekends
+            .iter()
+            .filter(|w| !w.sample)
+            .filter_map(|w| {
+                let row = w
+                    .rows
+                    .iter()
+                    .find(|r| r.symbol.eq_ignore_ascii_case(symbol))?;
+                Some(StockEntry {
+                    friday_date: w.friday_date,
+                    kind: w.kind.clone(),
+                    period: w.period().as_str().to_string(),
+                    row: row.clone(),
+                })
+            })
+            .collect();
+        entries.sort_by_key(|e| std::cmp::Reverse(e.friday_date));
+        let first = &entries.first()?.row;
+        Some(StockHistory {
+            symbol: first.symbol.clone(),
+            ticker: first.ticker.clone(),
+            name: first.name.clone(),
+            entries,
+        })
+    }
+
+    /// Live, holdout, tuning, for periods the stock has rows in.
+    pub fn periods(&self) -> Vec<StockPeriod> {
+        PERIOD_ORDER
+            .iter()
+            .filter_map(|p| {
+                let rows: Vec<&StockEntry> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.period == p.as_str())
+                    .collect();
+                if rows.is_empty() {
+                    return None;
+                }
+                Some(StockPeriod {
+                    period: p.as_str().to_string(),
+                    all: Summary::of(rows.iter().map(|e| &e.row)),
+                    signal_weekends: rows.iter().filter(|e| e.row.label == "signal").count(),
+                })
+            })
+            .collect()
+    }
+}
+
 /// The weekend the home page shows: the newest one, live preferred on a tie.
 pub fn latest(weekends: &[Weekend]) -> Option<&Weekend> {
     weekends
@@ -325,6 +406,36 @@ mod tests {
         assert_eq!(label_helped(&sig, &noi), Some(false));
         assert_eq!(label_helped(&noi, &sig), Some(true));
         assert_eq!(label_helped(&sig, &Summary::default()), None);
+    }
+
+    #[test]
+    fn stock_history_picks_one_stock_newest_first() {
+        let t = "2026-11-20T21:00:00Z".parse().unwrap();
+        let w = |d: &str, sym: &str| Weekend {
+            friday_date: d.parse().unwrap(),
+            kind: "backtest".into(),
+            sample: false,
+            friday_close_at: t,
+            cutoff_at: t,
+            monday_open_at: t,
+            t_m_at: None,
+            published_at: None,
+            rows: vec![Row {
+                symbol: sym.into(),
+                ..row("signal", 0.02, Some(0.03))
+            }],
+        };
+        let ws = [
+            w("2026-01-09", "NVDAX"),
+            w("2026-11-20", "NVDAX"),
+            w("2026-11-13", "SPYX"),
+        ];
+        let h = StockHistory::from_weekends(&ws, "nvdax").unwrap();
+        assert_eq!(h.entries.len(), 2);
+        assert_eq!(h.entries[0].friday_date.to_string(), "2026-11-20");
+        let periods: Vec<_> = h.periods().into_iter().map(|p| p.period).collect();
+        assert_eq!(periods, ["holdout", "tuning"]);
+        assert!(StockHistory::from_weekends(&ws, "AAPLX").is_none());
     }
 
     #[test]

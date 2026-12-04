@@ -56,6 +56,13 @@ impl Data {
         }
     }
 
+    async fn stock(&self, symbol: &str) -> Result<Vec<Weekend>, String> {
+        match self {
+            Data::File(ws) => Ok(ws.clone()),
+            Data::Db(c) => source::stock_weekends(c, symbol).await,
+        }
+    }
+
     async fn all(&self) -> Result<Vec<Weekend>, String> {
         match self {
             Data::File(ws) => Ok(ws.clone()),
@@ -94,6 +101,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/", get(home))
         .route("/weekends/{date}", get(weekend))
         .route("/scorecard", get(scorecard))
+        .route("/stocks/{symbol}", get(stock))
+        .route("/api/stocks/{symbol}", get(api_stock))
         .route("/methodology", get(|| async { site::methodology() }))
         .route("/api/weekends/latest", get(api_latest))
         .route("/api/weekends/{date}", get(api_weekend))
@@ -122,6 +131,17 @@ async fn weekend(State(d): State<App>, Path(date): Path<String>) -> Response {
 
 async fn scorecard(State(d): State<App>) -> Response {
     site::scorecard(d.all().await)
+}
+
+async fn stock(State(d): State<App>, Path(symbol): Path<String>) -> Response {
+    if !site::valid_symbol(&symbol) {
+        return site::not_found();
+    }
+    site::stock(&symbol, d.stock(&symbol).await)
+}
+
+async fn api_stock(State(d): State<App>, Path(symbol): Path<String>) -> Response {
+    site::api_stock(&symbol, d.stock(&symbol).await)
 }
 
 async fn api_latest(State(d): State<App>) -> Response {

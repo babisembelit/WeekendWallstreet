@@ -20,15 +20,23 @@ const MAX_LIM: f64 = 0.5;
 /// Forecast ĝ (x) against outcome g (y) for every scored row, with the y = x
 /// line (a perfect forecast) and y = 0 (the naive guess). One dot per stock.
 pub fn forecast_vs_outcome(rows: &[Row], title: &str) -> String {
-    let pts: Vec<(&Row, f64, f64)> = rows
-        .iter()
-        .filter_map(|r| Some((r, r.implied_gap, r.actual_gap?)))
+    named_forecast_vs_outcome(rows.iter().map(|r| (r.symbol.clone(), r)), title)
+}
+
+/// The same chart with each dot named by the caller (e.g. by weekend, on a
+/// stock's page).
+pub fn named_forecast_vs_outcome<'a>(
+    rows: impl Iterator<Item = (String, &'a Row)>,
+    title: &str,
+) -> String {
+    let pts: Vec<(String, &Row, f64, f64)> = rows
+        .filter_map(|(name, r)| Some((name, r, r.implied_gap, r.actual_gap?)))
         .collect();
     // Symmetric domain around 0, rounded up to a whole tick: 5% steps, or 10%
     // past ±20%. At least ±5%.
     let max = pts
         .iter()
-        .map(|&(_, x, y)| x.abs().max(y.abs()))
+        .map(|(_, _, x, y)| x.abs().max(y.abs()))
         .fold(0.0_f64, f64::max);
     let step = if max > 0.2 { 0.10 } else { 0.05 };
     let lim = ((max / step).ceil().max(1.0) * step).min(MAX_LIM);
@@ -75,7 +83,7 @@ pub fn forecast_vs_outcome(rows: &[Row], title: &str) -> String {
         sy(lim)
     );
     let mut off_scale = 0;
-    for (r, x, y) in &pts {
+    for (name, r, x, y) in &pts {
         let off = x.abs() > lim || y.abs() > lim;
         off_scale += usize::from(off);
         let _ = write!(
@@ -85,7 +93,7 @@ pub fn forecast_vs_outcome(rows: &[Row], title: &str) -> String {
             if off { " off" } else { "" },
             sx(clamp(*x)),
             sy(clamp(*y)),
-            esc(&r.symbol),
+            esc(name),
             x * 100.0,
             y * 100.0,
             if off { " (off the scale)" } else { "" }

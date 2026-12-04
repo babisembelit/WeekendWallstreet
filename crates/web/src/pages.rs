@@ -5,7 +5,7 @@ use askama::Template;
 use chrono::NaiveDate;
 
 use crate::chart;
-use crate::model::{Row, Scorecard, Summary, Weekend};
+use crate::model::{Row, Scorecard, StockHistory, StockPeriod, Summary, Weekend};
 
 /// Links in the weekend switcher.
 #[derive(Debug, Clone)]
@@ -84,6 +84,36 @@ fn label_rank(l: &str) -> u8 {
         "signal" => 0,
         "mixed" => 1,
         _ => 2,
+    }
+}
+
+/// One stock across every weekend (P-11).
+#[derive(Template)]
+#[template(path = "stock.html")]
+pub struct StockPage {
+    pub nav: &'static str,
+    pub h: StockHistory,
+    pub periods: Vec<StockPeriod>,
+    pub chart_svg: Option<String>,
+}
+
+impl StockPage {
+    pub fn new(h: StockHistory) -> Self {
+        let periods = h.periods();
+        let chart_svg = h.entries.iter().any(|e| e.row.is_scored()).then(|| {
+            chart::named_forecast_vs_outcome(
+                h.entries
+                    .iter()
+                    .map(|e| (e.friday_date.to_string(), &e.row)),
+                &format!("{}: forecast against outcome, every weekend", h.symbol),
+            )
+        });
+        StockPage {
+            nav: "scorecard",
+            h,
+            periods,
+            chart_svg,
+        }
     }
 }
 
@@ -198,6 +228,13 @@ mod tests {
             "sample weekends stay off the scorecard"
         );
         MethodologyPage::default().render().unwrap();
+        let stock = StockHistory::from_weekends(&ws, "NVDAX").unwrap();
+        let html = StockPage::new(stock).render().unwrap();
+        assert!(html.contains("NVIDIA xStock") && html.contains("<svg"));
+        assert!(
+            !html.contains("2026-12-04"),
+            "sample weekends stay off stock pages"
+        );
         let welcome = WelcomePage::default().render().unwrap();
         assert!(welcome.contains("No forecast has been published yet"));
         assert!(welcome.contains("Powered by Coingecko API"));

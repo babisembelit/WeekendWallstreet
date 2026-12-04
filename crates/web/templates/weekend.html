@@ -102,7 +102,7 @@
     <tbody>
       {% for r in rows %}
       <tr class="{{ r.label }}">
-        <th scope="row"><span class="sym">{{ r.symbol }}</span><span class="name">{{ r.name }}</span></th>
+        <th scope="row"><a class="sym" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></th>
         <td>
           <span class="label {{ r.label }}">{{ r.label }}</span>
           {% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<span class="gates">{{ g.join(", ").replace("_", " ") }}</span>{% endif %}{% endif %}

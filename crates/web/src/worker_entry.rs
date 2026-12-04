@@ -28,6 +28,8 @@ fn router(env: Env) -> Router {
         .route("/", get(home))
         .route("/weekends/{date}", get(weekend))
         .route("/scorecard", get(scorecard))
+        .route("/stocks/{symbol}", get(stock))
+        .route("/api/stocks/{symbol}", get(api_stock))
         .route("/methodology", get(|| async { site::methodology() }))
         .route("/api/weekends/latest", get(api_latest))
         .route("/api/weekends/{date}", get(api_weekend))
@@ -115,6 +117,30 @@ async fn api_weekend(State(state): State<AppState>, Path(date): Path<String>) ->
         Err(e) => Err(e),
     };
     site::api_weekend(w)
+}
+
+#[worker::send]
+async fn stock(State(state): State<AppState>, Path(symbol): Path<String>) -> Response {
+    if !site::valid_symbol(&symbol) {
+        return site::not_found();
+    }
+    let ws = match connect(&state.env).await {
+        Ok(client) => source::stock_weekends(&client, &symbol).await,
+        Err(e) => Err(e),
+    };
+    site::stock(&symbol, ws)
+}
+
+#[worker::send]
+async fn api_stock(State(state): State<AppState>, Path(symbol): Path<String>) -> Response {
+    if !site::valid_symbol(&symbol) {
+        return site::api_stock(&symbol, Ok(Vec::new()));
+    }
+    let ws = match connect(&state.env).await {
+        Ok(client) => source::stock_weekends(&client, &symbol).await,
+        Err(e) => Err(e),
+    };
+    site::api_stock(&symbol, ws)
 }
 
 async fn one(client: &Client, date: NaiveDate) -> Result<Option<crate::model::Weekend>, String> {

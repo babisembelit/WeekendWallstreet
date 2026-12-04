@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ h.symbol }} · Weekend Wall Street{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Stock · {{ h.ticker }}</p>
+  <h1>{{ h.name }} <span class="sym-title">{{ h.symbol }}</span></h1>
+  <p class="lede">
+    Every weekend this token has a forecast for: its weekend move on Solana (ĝ) against where it
+    re-pegged after Monday's open (g). Backtested weekends are labelled as such.
+  </p>
+</section>
+
+{% if !periods.is_empty() %}
+<section class="tiles" aria-label="By period">
+  {% for p in periods %}
+  <div class="tile">
+    <p class="k">{% if p.period == "live" %}Live{% else if p.period == "holdout" %}Holdout{% else %}Tuning (in sample){% endif %}: skill vs naive guess</p>
+    <p class="v">{{ crate::fmt::skill(p.all.skill()) }}</p>
+    <p class="s">{{ p.all.scored }} scored · direction {{ crate::fmt::rate(p.all.direction_accuracy()) }} · Signal on {{ p.signal_weekends }} of {{ p.all.forecasts }}</p>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if let Some(svg) = chart_svg %}
+<figure class="chart-box">
+  {{ svg|safe }}
+  <figcaption>
+    One dot per scored weekend. On the diagonal the forecast was exact; on the horizontal axis the
+    token went back to its Friday price.
+  </figcaption>
+</figure>
+{% endif %}
+
+<section>
+  <div class="table-head">
+    <h2>Every weekend</h2>
+    <p class="note">Token prices in USD. <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a></p>
+  </div>
+  <div class="table-scroll">
+  <table class="rows">
+    <thead>
+      <tr>
+        <th scope="col">Weekend</th>
+        <th scope="col">Trust</th>
+        <th scope="col" class="num">T_F</th>
+        <th scope="col" class="num">T_S</th>
+        <th scope="col" class="num">Forecast ĝ</th>
+        <th scope="col" class="num">T_M</th>
+        <th scope="col" class="num">Outcome g</th>
+        <th scope="col" class="num">Error</th>
+        <th scope="col">Direction</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in h.entries %}
+      <tr class="{{ e.row.label }}">
+        <th scope="row">
+          <a href="/weekends/{{ e.friday_date }}">{{ crate::fmt::day(e.friday_date) }}</a>
+          <span class="name">{% if e.kind == "live" %}live{% else %}backtested{% endif %} · {{ e.period }}</span>
+        </th>
+        <td>
+          <span class="label {{ e.row.label }}">{{ e.row.label }}</span>
+          {% if let Some(g) = e.row.failed_gates %}{% if !g.is_empty() %}<span class="gates">{{ g.join(", ").replace("_", " ") }}</span>{% endif %}{% endif %}
+        </td>
+        <td class="num">{{ crate::fmt::usd(e.row.t_f) }}</td>
+        <td class="num">{{ crate::fmt::usd(e.row.t_s) }}</td>
+        <td class="num {{ crate::fmt::sign_class_of(e.row.implied_gap) }}">{{ crate::fmt::pct(e.row.implied_gap) }}</td>
+        <td class="num">{{ crate::fmt::ousd(e.row.t_m) }}</td>
+        <td class="num {{ crate::fmt::sign_class(e.row.actual_gap) }}">{{ crate::fmt::opct(e.row.actual_gap) }}</td>
+        <td class="num">{{ crate::fmt::rate(e.row.abs_error) }}</td>
+        <td>
+          {% match e.row.hit %}
+          {% when Some(true) %}<span class="hit yes">right</span>
+          {% when Some(false) %}<span class="hit no">wrong</span>
+          {% when None %}{% if e.row.is_scored() %}<span class="hit none" title="|g| under 0.25%: no direction">flat</span>{% else %}<span class="hit none" title="Not scored yet, or no trade in the T_M candle">unscored</span>{% endif %}
+          {% endmatch %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<p><a href="/scorecard">Back to the scorecard</a></p>
+{% endblock %}

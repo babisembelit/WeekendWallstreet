@@ -125,6 +125,9 @@ table.rows .num { text-align: right; font-family: var(--mono); font-size: .88rem
 table.rows tr.noise td { color: var(--muted); }
 table.compact th, table.compact td { padding: .4rem .65rem; }
 .sym { font-weight: 650; font-family: var(--mono); font-size: .88rem; }
+a.sym { color: var(--ink); text-decoration: none; }
+a.sym:hover { color: var(--accent); text-decoration: underline; }
+.sym-title { font-family: var(--mono); font-size: .55em; color: var(--muted); font-weight: 600; vertical-align: middle; }
 .name { display: block; color: var(--muted); font-size: .78rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
 .up { color: var(--up); }
 .down { color: var(--down); }

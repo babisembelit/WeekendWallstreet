@@ -78,7 +78,7 @@
         <tbody>
         {% for s in p.stocks %}
           <tr>
-            <th scope="row"><span class="sym">{{ s.symbol }}</span></th>
+            <th scope="row"><a class="sym" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a></th>
             <td class="num">{{ s.all.scored }}</td>
             <td class="num">{{ crate::fmt::skill(s.all.skill()) }}</td>
             <td class="num">{{ crate::fmt::rate(s.all.direction_accuracy()) }}</td>

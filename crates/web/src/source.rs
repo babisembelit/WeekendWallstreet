@@ -72,6 +72,32 @@ mod pg {
         client: &Client,
         friday_date: Option<NaiveDate>,
     ) -> Result<Vec<Weekend>, String> {
+        load(
+            client,
+            "$1::text is null or w.friday_date = $1::text::date",
+            friday_date.map(|d| d.to_string()),
+        )
+        .await
+    }
+
+    /// Every weekend that has a forecast for one stock (symbol, any case),
+    /// each holding just that stock's row. Newest first.
+    pub async fn stock_weekends(client: &Client, symbol: &str) -> Result<Vec<Weekend>, String> {
+        load(
+            client,
+            "upper(s.symbol) = upper($1::text)",
+            Some(symbol.to_string()),
+        )
+        .await
+    }
+
+    /// Forecast rows (with results) matching `filter`, a condition on `w` and
+    /// `s` with one text parameter `$1`, grouped into weekends.
+    async fn load(
+        client: &Client,
+        filter: &str,
+        param: Option<String>,
+    ) -> Result<Vec<Weekend>, String> {
         let sql = format!(
             "{PICK}
              select w.friday_date::text, f.kind, {close}, {cutoff}, {open}, {tm}, {published},
@@ -87,7 +113,7 @@ mod pg {
              join forecasts f on f.weekend_id = p.weekend_id and f.kind = p.kind
              join stocks s on s.id = f.stock_id
              left join results r on r.forecast_id = f.id
-             where $1::text is null or w.friday_date = $1::text::date
+             where {filter}
              order by w.friday_date desc, s.symbol",
             close = iso("w.friday_close_at"),
             cutoff = iso("w.cutoff_at"),
@@ -95,7 +121,6 @@ mod pg {
             tm = iso("w.t_m_at"),
             published = iso("f.published_at"),
         );
-        let param = friday_date.map(|d| d.to_string());
         let rows = client
             .query_typed(&sql, &[(&param, Type::TEXT)])
             .await
