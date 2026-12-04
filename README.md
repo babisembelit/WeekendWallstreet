@@ -18,8 +18,8 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 > record, with headline results from a holdout period it was never tuned on, misses
 > included.
 
-> **Status:** MVP in progress for the Long Tail hackathon (submission 15 Dec 2026,
-> 23:59 UTC). The demo is the **live** weekend of 12–13 Dec 2026, frozen before the
+> **Status:** MVP live for the Long Tail hackathon (submission 15 Dec 2026, 23:59 UTC).
+> Parameters are final and the holdout has run once (see *Method*). The demo is the **live** weekend of 12–13 Dec 2026, frozen before the
 > open and scored on Mon 14 Dec (see *Demo weekend rule*). Backtest forecasts are
 > labelled "backtested"; the immutability guarantee (N-1) applies to live forecasts.
 >
@@ -52,7 +52,7 @@ doesn't hold is an error, never a live call.
 > after Monday's open (T_M), +29.5%. That is the real move, not a data error: the token
 > tracked the stock through a sharp Friday sell-off and Monday rebound. Over the weekend
 > on Solana it rose +3.8% (T_S 134.72), the right direction but far short of the size.
-> It is labelled Noise because its pools disagreed by more than 2% at the cutoff, so it
+> It is labelled Noise because its pools disagreed by more than 2%, so it
 > doesn't count toward the Signal headline. All figures are CoinGecko token prices.
 
 To run against live data instead, see *Setup* (CoinGecko paid API key and Postgres).
@@ -152,7 +152,10 @@ cargo run -p wws-web --features preview --bin wws-preview -- --database # reads 
 `fixtures/preview.json` holds the real 20 Nov replay and a copy of it marked as sample
 data (shown with a banner, kept off the scorecard) for the unscored Sunday Forecast state.
 
-## Method (proposals until the backtest settles Q-10 to Q-12)
+## Method
+
+Final parameters: `params/backtest.json` (committed in `146e96f` before the holdout ran).
+`params/live.json` is the same plus the live-only depth floor.
 
 - **Weekend window:** from the last close before the weekend (4 pm ET, or 1 pm
   on an early close; Thursday when Friday is a holiday) to the next open (9:30 am
@@ -160,24 +163,43 @@ data (shown with a banner, kept off the scorecard) for the unscored Sunday Forec
   The market calendar covers 2025–2027, hard-coded from NYSE's published schedule
   and pinned by unit tests.
 - **Cutoff (Q-10):** Sunday 8 pm ET.
-- **Token price (Q-11):** close of the latest hourly candle that ended at or
-  before the instant, volume-weighted across the stock's pools; a pool with no
-  candle in the last 6 hours gives no price. Never uses a candle that ends after
-  the instant.
+- **Token price (Q-11):** per pool, the volume-weighted average of the typical price
+  ((high + low + close) / 3) over the hourly candles in the 3 hours up to the instant.
+  Pools are combined by their 24-hour volume, up to the 3 deepest pools per stock plus
+  the oldest. A pool with no candle in the last 6 hours gives no price. Never uses a
+  candle that ends after the instant.
 - **Math:** ĝ = T_S / T_F − 1 (the weekend move), g = T_M / T_F − 1 (where the
-  token re-pegged). T_M is the token price at 11:00 am ET on the next session, the
-  close of the first full hourly candle after the open (Q-24, proposal).
+  token re-pegged). T_M (Q-24) is the token price at 11:00 am ET on the next session:
+  the close of the 10:00–11:00 am candle, the first full hourly candle after the open.
   Skill = 1 − Σ|ĝ − g| / Σ|g| against the naive guess g = 0.
-- **Near-zero gaps (Q-12):** |g| under 0.1% has no direction; it still counts
+- **Near-zero gaps (Q-12):** |g| under 0.25% has no direction; it still counts
   for error and skill.
-- **Tuning and holdout:** gate floors and Q-11/Q-12 are chosen on weekends up to
-  Fri 26 Jun 2026 only. Headline results come from the holdout, 1 Jul – 27 Nov 2026,
-  run once with committed parameters. Tuning results are labelled "in sample".
+- **Trust gates:** a stock is labelled Noise if any of these fails, Signal otherwise:
+  weekend volume at least $25k across its pools and at least 12 hours with swaps, both
+  between Friday's close and the cutoff; pools within 2% of each other and a price no
+  older than 3 hours, both at Friday's close and at the cutoff; and a weekend move |ĝ|
+  of at most 50%. Live weekends add pool depth of at least $50k
+  (`min_reserve`); depth can't be read for past weekends, so the backtest never checks
+  it and it was not tuned.
+- **Tuning and holdout:** parameters were chosen on the 51 weekends up to Fri 26 Jun
+  2026 (the two launch weekends, 27 Jun and 3 Jul 2025, are excluded). Headline
+  results come from the 22 holdout weekends, 1 Jul – 27 Nov 2026, run once with the
+  committed parameters. Tuning results are labelled "in sample".
 - **No equity prices shown:** no third-party equity price, or number derived from
   one, is stored for display, shown or published (N-9).
-- **Trust gates:** weekend volume, hours with swaps, pool depth (live only),
-  disagreement between pools, staleness. Any failure labels the stock Noise.
-  Floors are placeholders until the backtest sets them.
+
+**Holdout result** (22 weekends):
+
+| | Forecasts | Skill vs naive | Direction right |
+|---|---|---|---|
+| **All stocks** | **601** | **+0.093** | **63.1%** |
+| Signal | 413 | +0.078 | 61.2% |
+| Noise | 188 | +0.115 | 67.6% |
+
+The weekend move beats the naive guess on unseen weekends. The trust label did not
+help: on the holdout, Noise forecasts scored better than Signal ones, although the
+gates separated them clearly on the tuning period (in sample). The site leads with all stocks and says so. The gates were not re-tuned
+afterwards, because that would turn the holdout into tuning data.
 
 ## Backtest and replay
 
