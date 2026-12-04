@@ -7,6 +7,7 @@
   "near_zero": "0.0025",
   "min_volume": "25000",
   "min_hours": 12,
+  "min_reserve": "50000",
   "max_dispersion": "0.02",
   "max_stale_hours": 3,
   "max_move": "0.5",

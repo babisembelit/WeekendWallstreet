@@ -14,6 +14,10 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+  issues: write
+
 concurrency:
   group: live-jobs
   cancel-in-progress: false
@@ -37,3 +41,23 @@ jobs:
           args=()
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           target/release/wws score "${args[@]}"
+      - name: Alert on failure (P-14)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: score
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # One open issue per job: comment on it if it exists, else open one
+          # assigned to the owner, so GitHub emails and pushes a notification.
+          title="Live job failed: $JOB"
+          body="The $JOB job failed at $(date -u +%FT%TZ) ($GITHUB_EVENT_NAME). Run: $RUN_URL"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --assignee "$OWNER" \
+              || gh issue create --title "$title" --body "$body"
+          fi

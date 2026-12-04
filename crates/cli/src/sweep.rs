@@ -199,9 +199,12 @@ pub async fn sweep(
 }
 
 pub fn print_sweep(rows: &[SweepRow], top: usize) {
-    let pct =
-        |d: Option<Decimal>| d.map_or("-".into(), |x| format!("{:.1}%", x * Decimal::from(100)));
-    let sk = |d: Option<Decimal>| d.map_or("-".into(), |x| format!("{:+.3}", x));
+    let pct = |d: Option<Decimal>| {
+        d.map_or("-".into(), |x| {
+            format!("{:.1}%", (x * Decimal::from(100)).round_dp(1))
+        })
+    };
+    let sk = |d: Option<Decimal>| d.map_or("-".into(), |x| format!("{:+.3}", x.round_dp(3)));
     println!(
         "{:>5} {:>5} {:<10} {:<7} {:>6} {:>6} {:>3} {:>5} {:>3} | {:>5} {:>5} | {:>5} {:>7} {:>6} | {:>7} {:>6}",
         "cut", "T_M", "price", "pools", "zero", "minvol", "hrs", "disp", "stl",

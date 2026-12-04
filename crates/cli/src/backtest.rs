@@ -28,6 +28,8 @@ use crate::engine::{self, Outcome, Params, Report, Row};
 
 /// Every Q-10 to Q-12 and Q-24 choice and trust floor, as command-line flags.
 /// The same fields make up the committed parameters file for the holdout.
+/// The defaults are the tuned values in `params/backtest.json`, so a run with
+/// no flags matches the published numbers (a test keeps them in step).
 #[derive(Debug, Clone, PartialEq, clap::Args, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ParamArgs {
@@ -39,7 +41,7 @@ pub struct ParamArgs {
     #[arg(long, default_value = "11:00")]
     pub t_m: NaiveTime,
     /// Price inside the candles (Q-11): `last-close` or `vwap:<hours>`.
-    #[arg(long, default_value = "last-close")]
+    #[arg(long, default_value = "vwap:3")]
     pub price: String,
     /// Combining pools (Q-11): `deepest`, `volume` or `median`.
     #[arg(long, default_value = "volume")]
@@ -48,14 +50,19 @@ pub struct ParamArgs {
     #[arg(long, default_value_t = 6)]
     pub stale_hours: i64,
     /// |g| below this has no direction (Q-12).
-    #[arg(long, default_value = "0.001")]
+    #[arg(long, default_value = "0.0025")]
     pub near_zero: Decimal,
     /// Trust floor: weekend volume in USD across pools.
-    #[arg(long, default_value = "10000")]
+    #[arg(long, default_value = "25000")]
     pub min_volume: Decimal,
     /// Trust floor: hours with at least one swap, close to cutoff.
     #[arg(long, default_value_t = 12)]
     pub min_hours: usize,
+    /// Trust floor, live only: the chosen pools' combined reserves in USD when
+    /// the forecast is made. The backtest can't check it (no past depth).
+    #[arg(long, default_value = "50000")]
+    #[serde(default = "default_min_reserve")]
+    pub min_reserve: Decimal,
     /// Trust ceiling: largest disagreement between pools.
     #[arg(long, default_value = "0.02")]
     pub max_dispersion: Decimal,
@@ -74,6 +81,10 @@ pub struct ParamArgs {
     #[arg(long, num_args = 1..)]
     #[serde(skip)]
     pub symbols: Vec<String>,
+}
+
+fn default_min_reserve() -> Decimal {
+    Decimal::from(50_000)
 }
 
 fn default_max_move() -> Decimal {
@@ -112,10 +123,10 @@ impl ParamArgs {
             floors: TrustFloors {
                 min_weekend_volume_usd: self.min_volume,
                 min_active_hours: self.min_hours,
+                min_reserve_usd: self.min_reserve,
                 max_dispersion: self.max_dispersion,
                 max_staleness: TimeDelta::hours(self.max_stale_hours),
                 max_move: self.max_move,
-                ..TrustFloors::default()
             },
         })
     }
@@ -471,15 +482,19 @@ pub async fn record_fixture(
 }
 
 pub fn print_report(r: &Report) {
-    let pct =
-        |d: Option<Decimal>| d.map_or("-".into(), |x| format!("{:.1}%", x * Decimal::from(100)));
+    let pct = |d: Option<Decimal>| {
+        d.map_or("-".into(), |x| {
+            format!("{:.1}%", (x * Decimal::from(100)).round_dp(1))
+        })
+    };
     let line = |name: &str, s: &Summary| {
         println!(
             "  {name:<10} n={:<5} direction {:>6} of {:<5} skill {:>7}   MAE {:>6}  naive {:>6}",
             s.n,
             pct(s.direction_accuracy),
             s.n_direction,
-            s.skill.map_or("-".into(), |x| format!("{:.3}", x)),
+            s.skill
+                .map_or("-".into(), |x| format!("{:.3}", x.round_dp(3))),
             pct(s.mae),
             pct(s.naive_mae),
         )
@@ -503,7 +518,7 @@ pub fn print_report(r: &Report) {
 }
 
 pub fn print_replay(outcomes: &[Outcome]) {
-    let pct = |d: Decimal| format!("{:+.2}%", d * Decimal::from(100));
+    let pct = |d: Decimal| format!("{:+.2}%", (d * Decimal::from(100)).round_dp(2));
     println!(
         "{:<8} {:<7} {:<8} {:>10} {:>10} {:>8} {:>10} {:>8}  hit",
         "symbol", "label", "period", "T_F", "T_S", "ĝ", "T_M", "g"
@@ -517,10 +532,11 @@ pub fn print_replay(outcomes: &[Outcome]) {
                     r.symbol,
                     r.trust.label.as_str(),
                     r.period.as_str(),
-                    f.t_f,
-                    f.t_s,
+                    f.t_f.round_dp(2),
+                    f.t_s.round_dp(2),
                     pct(f.implied_gap),
-                    r.score.map_or("-".into(), |s| format!("{:.2}", s.t_m)),
+                    r.score
+                        .map_or("-".into(), |s| format!("{:.2}", s.t_m.round_dp(2))),
                     r.score.map_or("-".into(), |s| pct(s.actual_gap)),
                     r.score
                         .and_then(|s| s.hit)
@@ -529,5 +545,26 @@ pub fn print_replay(outcomes: &[Outcome]) {
             }
             Outcome::Skipped { symbol, reason, .. } => println!("{symbol:<8} skipped: {reason:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run with no flags must match the committed, published parameters.
+    #[test]
+    fn defaults_are_the_committed_params() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../params/backtest.json");
+        let text = std::fs::read_to_string(path).unwrap();
+        let committed: ParamArgs = serde_json::from_str(&text).unwrap();
+        assert_eq!(default_flags(), committed);
+    }
+
+    #[test]
+    fn decimals_round_when_printed() {
+        let x = Decimal::from(230) / Decimal::from(376);
+        let s = format!("{:.1}%", (x * Decimal::from(100)).round_dp(1));
+        assert_eq!(s, "61.2%");
     }
 }

@@ -353,7 +353,7 @@ fn pool_ids(inputs: &serde_json::Value) -> Vec<i32> {
 }
 
 pub fn print_forecast(s: &ForecastSummary) {
-    let pct = |d: Decimal| format!("{:+.2}%", d * Decimal::from(100));
+    let pct = |d: Decimal| format!("{:+.2}%", (d * Decimal::from(100)).round_dp(2));
     println!(
         "{:<8} {:<7} {:>10} {:>10} {:>8}  failed gates",
         "symbol", "label", "T_F", "T_S", "ĝ"
@@ -368,8 +368,8 @@ pub fn print_forecast(s: &ForecastSummary) {
                     "{:<8} {:<7} {:>10.2} {:>10.2} {:>8}  {:?}",
                     r.symbol,
                     r.trust.label.as_str(),
-                    r.forecast.t_f,
-                    r.forecast.t_s,
+                    r.forecast.t_f.round_dp(2),
+                    r.forecast.t_s.round_dp(2),
                     pct(r.forecast.implied_gap),
                     r.trust.failed
                 );
@@ -405,7 +405,7 @@ pub fn print_score(s: &ScoreSummary, dry_run: bool) {
         println!("nothing to score: no frozen forecast has reached its T_M time");
         return;
     }
-    let pct = |d: Decimal| format!("{:+.2}%", d * Decimal::from(100));
+    let pct = |d: Decimal| format!("{:+.2}%", (d * Decimal::from(100)).round_dp(2));
     println!(
         "{:<8} {:<11} {:>10} {:>8} {:>8}  hit",
         "symbol", "weekend", "T_M", "g", "|ĝ−g|"
@@ -417,7 +417,7 @@ pub fn print_score(s: &ScoreSummary, dry_run: bool) {
                 "{:<8} {:<11} {:>10.2} {:>8} {:>8}  {}",
                 sym,
                 friday,
-                r.t_m,
+                r.t_m.round_dp(2),
                 pct(r.actual_gap),
                 pct(r.abs_error),
                 r.hit.map_or("-", |h| if h { "yes" } else { "no" })
