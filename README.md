@@ -40,13 +40,15 @@ stock from the CoinGecko responses recorded in `data/replay/2026-11-20.json`. It
 same code path as the live jobs, with the client answering from the file instead of the
 network: forecast (T_F, T_S, ĝ), trust label, and the Monday score (T_M, g, hit).
 `params/backtest.json` holds the committed parameters the published holdout used, so the
-output matches the scorecard. Leave it out to try your own trust and pricing flags offline,
-e.g. `--price vwap:3 --min-volume 50000 --symbols NVDAX TSLAX` (see `wws replay --help`).
+output matches the scorecard. The flags' defaults equal that file (a test keeps them in
+step), so the command gives the same output without it. Leave the file out to try your own
+trust and pricing flags offline, e.g. `--min-volume 50000 --symbols NVDAX TSLAX` (see
+`wws replay --help`).
 Pool choice and the request window are fixed when the file is recorded; a request it
 doesn't hold is an error, never a live call.
 
 > **An unusual weekend.** 20–23 Nov 2026 was a very volatile week, and the first row
-> shows it: NVDAx's token went from 129.83 at Friday's close (T_F, 3-hour VWAP) to 168.08
+> shows it: NVDAx's token went from 129.84 at Friday's close (T_F, 3-hour VWAP) to 168.08
 > after Monday's open (T_M), +29.5%. That is the real move, not a data error: the token
 > tracked the stock through a sharp Friday sell-off and Monday rebound. Over the weekend
 > on Solana it rose +3.8% (T_S 134.72), the right direction but far short of the size.

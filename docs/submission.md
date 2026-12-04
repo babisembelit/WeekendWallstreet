@@ -47,7 +47,8 @@ behind it.
   token simply returns to its Friday price (g = 0). Skill = 1 − (forecast error ÷ naive
   error), so +0.10 means 10% less error than guessing "no move".
 - **Trust label:** Signal or Noise, from gates on weekend volume, hours with trades,
-  disagreement between pools, price staleness and pool depth.
+  disagreement between pools, price staleness and the size of the move, plus pool depth
+  ($50k) on live weekends only (depth can't be read for past weekends).
 
 107 xStocks, 311 Solana pools, every weekend since the xStocks launch in June 2025.
 
