@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ h.symbol }} · Weekend Wall Street{% endblock %}
+{% block meta %}
+{% let desc %}{{ h.name }} ({{ h.symbol }}): its weekend move on Solana against where it re-pegged after Monday's open, over {{ h.entries.len() }} weekend{% if h.entries.len() != 1 %}s{% endif %}. Token prices powered by Coingecko API.{% endlet %}
+  <meta name="description" content="{{ desc }}">
+  <meta property="og:title" content="{{ h.symbol }} · {{ h.name }} · Weekend Wall Street">
+  <meta property="og:description" content="{{ desc }}">
+{% endblock %}
 {% block content %}
 <section class="hero">
   <p class="eyebrow">Stock · {{ h.ticker }}</p>

@@ -102,6 +102,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/weekends/{date}", get(weekend))
         .route("/scorecard", get(scorecard))
         .route("/stocks/{symbol}", get(stock))
+        .route("/embed/weekends/{file}", get(embed_weekend))
+        .route("/embed/stocks/{file}", get(embed_stock))
         .route("/api/stocks/{symbol}", get(api_stock))
         .route("/methodology", get(|| async { site::methodology() }))
         .route("/api/weekends/latest", get(api_latest))
@@ -131,6 +133,20 @@ async fn weekend(State(d): State<App>, Path(date): Path<String>) -> Response {
 
 async fn scorecard(State(d): State<App>) -> Response {
     site::scorecard(d.all().await)
+}
+
+async fn embed_weekend(State(d): State<App>, Path(file): Path<String>) -> Response {
+    match site::strip_ext(&file, ".svg").and_then(|s| s.parse().ok()) {
+        Some(date) => site::embed_weekend(d.one(Some(date)).await),
+        None => site::not_found(),
+    }
+}
+
+async fn embed_stock(State(d): State<App>, Path(file): Path<String>) -> Response {
+    match site::strip_ext(&file, ".svg").filter(|s| site::valid_symbol(s)) {
+        Some(symbol) => site::embed_stock(symbol, d.stock(symbol).await),
+        None => site::not_found(),
+    }
 }
 
 async fn stock(State(d): State<App>, Path(symbol): Path<String>) -> Response {

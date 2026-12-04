@@ -29,6 +29,8 @@ fn router(env: Env) -> Router {
         .route("/weekends/{date}", get(weekend))
         .route("/scorecard", get(scorecard))
         .route("/stocks/{symbol}", get(stock))
+        .route("/embed/weekends/{file}", get(embed_weekend))
+        .route("/embed/stocks/{file}", get(embed_stock))
         .route("/api/stocks/{symbol}", get(api_stock))
         .route("/methodology", get(|| async { site::methodology() }))
         .route("/api/weekends/latest", get(api_latest))
@@ -117,6 +119,31 @@ async fn api_weekend(State(state): State<AppState>, Path(date): Path<String>) ->
         Err(e) => Err(e),
     };
     site::api_weekend(w)
+}
+
+#[worker::send]
+async fn embed_weekend(State(state): State<AppState>, Path(file): Path<String>) -> Response {
+    let Some(date) = site::strip_ext(&file, ".svg").and_then(|d| d.parse::<NaiveDate>().ok())
+    else {
+        return site::not_found();
+    };
+    let w = match connect(&state.env).await {
+        Ok(client) => one(&client, date).await,
+        Err(e) => Err(e),
+    };
+    site::embed_weekend(w)
+}
+
+#[worker::send]
+async fn embed_stock(State(state): State<AppState>, Path(file): Path<String>) -> Response {
+    let Some(symbol) = site::strip_ext(&file, ".svg").filter(|s| site::valid_symbol(s)) else {
+        return site::not_found();
+    };
+    let ws = match connect(&state.env).await {
+        Ok(client) => source::stock_weekends(&client, symbol).await,
+        Err(e) => Err(e),
+    };
+    site::embed_stock(symbol, ws)
 }
 
 #[worker::send]

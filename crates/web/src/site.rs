@@ -93,6 +93,66 @@ pub fn api_stock(symbol: &str, weekends: Loaded<Vec<Weekend>>) -> Response {
     }
 }
 
+/// `{name}.svg` → `name`, for routes like `/embed/weekends/{file}`.
+pub fn strip_ext<'a>(file: &'a str, ext: &str) -> Option<&'a str> {
+    file.strip_suffix(ext)
+}
+
+fn svg_response(svg: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=600"),
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+        ],
+        svg,
+    )
+        .into_response()
+}
+
+fn svg_not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "text/plain")],
+        "no chart for this address",
+    )
+        .into_response()
+}
+
+/// `/embed/weekends/{date}.svg`: the weekend's chart on its own, self-styled,
+/// attribution drawn in (P-13). 404 until the weekend is scored.
+pub fn embed_weekend(weekend: Loaded<Option<Weekend>>) -> Response {
+    match weekend {
+        Ok(Some(w)) if w.is_scored() => svg_response(crate::chart::standalone(
+            &crate::chart::forecast_vs_outcome(
+                &w.rows,
+                &format!(
+                    "Weekend Wall Street: forecast against outcome, weekend of {}",
+                    w.friday_date
+                ),
+            ),
+        )),
+        Ok(_) => svg_not_found(),
+        Err(e) => unavailable(&e),
+    }
+}
+
+/// `/embed/stocks/{symbol}.svg`: one stock's chart across every weekend (P-13).
+pub fn embed_stock(symbol: &str, weekends: Loaded<Vec<Weekend>>) -> Response {
+    match weekends.map(|ws| StockHistory::from_weekends(&ws, symbol)) {
+        Ok(Some(h)) if h.entries.iter().any(|e| e.row.is_scored()) => svg_response(
+            crate::chart::standalone(&crate::chart::named_forecast_vs_outcome(
+                h.entries
+                    .iter()
+                    .map(|e| (e.friday_date.to_string(), &e.row)),
+                &format!("Weekend Wall Street: {} forecast against outcome", h.symbol),
+            )),
+        ),
+        Ok(_) => svg_not_found(),
+        Err(e) => unavailable(&e),
+    }
+}
+
 /// `/scorecard`
 pub fn scorecard(weekends: Loaded<Vec<Weekend>>) -> Response {
     match weekends {

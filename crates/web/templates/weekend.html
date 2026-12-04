@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Weekend of {{ crate::fmt::day(w.friday_date) }} · Weekend Wall Street{% endblock %}
+{% block meta %}
+{% let desc %}{% if w.is_scored() %}Skill vs the naive guess {{ crate::fmt::skill(all.skill()) }}, direction right {{ crate::fmt::rate(all.direction_accuracy()) }} over {{ all.scored }} scored stocks{% if !w.is_live() %} (backtested){% endif %}. Token prices on Solana, powered by Coingecko API.{% else %}Sunday Forecast for {{ rows.len() }} tokenized stocks on Solana, frozen before Monday's open. Token prices powered by Coingecko API.{% endif %}{% endlet %}
+  <meta name="description" content="{{ desc }}">
+  <meta property="og:title" content="Weekend of {{ crate::fmt::day(w.friday_date) }} · Weekend Wall Street">
+  <meta property="og:description" content="{{ desc }}">
+{% endblock %}
 {% block content %}
 {% let scored = w.is_scored() %}
 {% let (n_signal, n_mixed, n_noise) = self.counts() %}
