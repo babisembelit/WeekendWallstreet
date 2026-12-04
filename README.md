@@ -61,7 +61,7 @@ To run against live data instead, see *Setup* (CoinGecko paid API key and Postgr
 
 - **Jobs** (`wws` CLI, run by GitHub Actions) fetch CoinGecko onchain pool data, store every
   raw response, and freeze forecasts in Neon Postgres.
-- **Website** (Axum on Cloudflare Workers, Askama pages, `plotters` SVG charts) reads
+- **Website** (Axum on Cloudflare Workers, Askama pages, hand-written SVG charts) reads
   the database. It never calls external APIs.
 
 ## Repo layout
@@ -334,6 +334,23 @@ token re-pegs once arbitrage resumes.
 - **Read-only.** Nothing is written onchain and no wallet is involved. Solana data
   reaches the project only through CoinGecko's onchain (GeckoTerminal) endpoints; see
   *CoinGecko usage*.
+
+## Tech stack
+
+| Layer | What we use |
+|---|---|
+| **Language** | Rust (stable, edition 2021, MSRV 1.85), one Cargo workspace of 5 crates; `wasm32-unknown-unknown` target for the Worker |
+| **Data source** | CoinGecko paid API (onchain / GeckoTerminal endpoints for Solana pools), the only source |
+| **Blockchain data** | Solana: xStocks (Backed Finance) tokens and their DEX pools (Raydium, Orca, Pump.fun, Manifest, Meteora, Fluxbeam), read-only |
+| **Jobs (CLI)** | `wws-cli`: `clap` (commands and flags), `tokio` (async runtime), `tracing` + `tracing-subscriber` (logs), `dotenvy` (`.env`), `anyhow` |
+| **API client** | `reqwest` over `rustls`, with pacing and retry with backoff; `sha2` to fingerprint every stored response |
+| **Math and time** | `rust_decimal` (exact decimal prices), `chrono` + `chrono-tz` (New York market calendar and weekend windows), `serde` / `serde_json` |
+| **Database** | Neon (serverless Postgres 18), `tokio-postgres` + `tokio-postgres-rustls` (TLS via `webpki-roots`), forward-only SQL migrations in `/migrations` with checksums, triggers enforcing N-1 |
+| **Website** | Cloudflare Workers (`worker` crate 0.9, built with `worker-build`, deployed with `wrangler`), `axum` 0.8 router, `askama` HTML templates, hand-written SVG charts, one plain CSS file; Cloudflare Hyperdrive to reach Neon |
+| **Local preview** | Same `axum` app on native Tokio (`wws-preview`, feature `preview`), from a fixture or Neon |
+| **Testing** | `cargo test`, `wiremock` (mock CoinGecko server), `insta` (golden snapshot of a replayed weekend), Neon integration test in a throwaway schema |
+| **Automation** | GitHub Actions: `ci.yml` (rustfmt, clippy incl. the wasm build, tests, Neon test), `forecast.yml` and `score.yml` (scheduled live jobs, manual dry-run); secrets in GitHub encrypted secrets |
+| **Data checks** | Python 3 standard library only (`scripts/data_checks/`): builds the xStocks registry `data/xstocks.json` |
 
 ## License
 
