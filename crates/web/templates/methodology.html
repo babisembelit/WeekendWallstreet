@@ -47,6 +47,16 @@
       filled in.</li>
   </ul>
 
+  <h3>Where each price comes from</h3>
+  <p>All three prices come from the same CoinGecko onchain endpoint, read for each of the stock's pools:</p>
+  <ul>
+    <li><strong>T_F, T_S and T_M</strong>: hourly candles from
+      <code>/onchain/networks/solana/pools/{pool}/ohlcv/hour</code>.</li>
+    <li><strong>Which pools</strong>: each stock's Solana pools from
+      <code>/onchain/networks/solana/tokens/{mint}/pools</code>, with pool details and depth from
+      <code>/onchain/networks/solana/pools/{pool}</code>.</li>
+  </ul>
+
   <h2>Forecast and score</h2>
   <pre class="math">ĝ = T_S / T_F − 1     forecast: the weekend move
 g = T_M / T_F − 1     outcome: where the token re-pegged
