@@ -95,9 +95,22 @@ candles were fetched for the backtest. Details: README, *CoinGecko usage*.
 
 The product exists because of a gap only Solana has: xStocks keep trading on Solana
 DEXes (Raydium, Orca, Meteora, Pump.fun, Manifest, Fluxbeam) while the stock market and
-minting are closed. That weekend onchain price is the signal. The project reads it
-through CoinGecko's onchain data and writes nothing onchain. Details: README,
+minting are closed. That weekend onchain price is the signal, read through
+CoinGecko's onchain data.
+
+Each live forecast is also anchored on Solana: right after the Sunday cutoff, its
+SHA-256 hash is written to Solana devnet in an SPL Memo transaction. Anyone can rebuild
+the hash from the site's JSON API and check it against the memo, so the forecast
+provably didn't change after it was frozen. Details and the hash recipe: README,
 *Solana usage*.
+
+### Known limits
+
+- The trust label did not help on the holdout (see Results).
+- Pool depth can't be read for past weekends, so the $50k depth gate applies to live
+  weekends only and was never tuned.
+- On a Friday ex-dividend date the token's multiplier steps at Sat 00:30 UTC, inside the
+  weekend window. The effect is small and appears in both the forecast and the outcome.
 
 ### Verify it yourself
 

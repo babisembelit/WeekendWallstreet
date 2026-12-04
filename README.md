@@ -72,7 +72,7 @@ To run against live data instead, see *Setup* (CoinGecko paid API key and Postgr
 | `wws-ingest` | `crates/ingest` | CoinGecko client: raw response stored before parsing, paced under rate limits, retries with backoff |
 | `wws-db` | `crates/db` | Postgres connection (rust-postgres + rustls) and migrations from `/migrations` |
 | `wws-web` | `crates/web` | Website and JSON API |
-| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| backtest fetch\|run\|record-fixture \| replay \| forecast \| score` |
+| `wws-cli` | `crates/cli` | `wws migrate \| seed-registry \| backtest fetch\|run\|sweep\|record-fixture \| replay \| forecast \| score \| anchor \| thread` |
 
 ## Setup
 
@@ -85,7 +85,7 @@ cargo run -p wws-cli -- migrate        # create or upgrade the schema in DATABAS
 cargo run -p wws-cli -- seed-registry  # load data/xstocks.json into stocks and pools
 ```
 
-Live check of both API clients (keeps responses in memory, writes nothing):
+Live check of the CoinGecko client (keeps responses in memory, writes nothing):
 
 ```bash
 cargo run -p wws-ingest --example smoke
@@ -100,7 +100,8 @@ cargo test -p wws-db --test schema -- --ignored
 ## Database
 
 Tables (see `migrations/`): `stocks`, `pools`, `raw_responses`, `pool_snapshots`,
-`weekends`, `forecasts`, `results`, `calls`. Migration 0005 dropped the old equity
+`weekends`, `forecasts`, `results`, `calls`, `pool_history` (how far each pool's
+history is complete), `forecast_anchors` (one Solana memo per live weekend). Migration 0005 dropped the old equity
 tables and columns and deleted the equity responses stored before v3 (N-9).
 
 - **Live forecasts are immutable once published (N-1).** A trigger rejects updating,
@@ -250,6 +251,9 @@ changes on purpose, re-record with `wws backtest record-fixture --weekend <date>
 cargo run --release -p wws-cli -- forecast             # current weekend: waits for the cutoff, then freezes
 cargo run --release -p wws-cli -- forecast --dry-run --weekend 2026-11-27   # any weekend, writes nothing
 cargo run --release -p wws-cli -- score                # every frozen forecast whose T_M time has passed
+cargo run --release -p wws-cli -- anchor               # hash the latest live forecast and write it to Solana
+cargo run --release -p wws-cli -- anchor --weekend 2026-12-04   # run again: check the memo onchain
+cargo run --release -p wws-cli -- thread --weekend 2026-12-04   # print a draft X thread (nothing is posted)
 ```
 
 - **`forecast`** (Sun 8 pm ET cutoff): waits until the cutoff hour's candle has closed
@@ -266,6 +270,9 @@ cargo run --release -p wws-cli -- score                # every frozen forecast w
   11:45 am EST), plus Tue 16:15 UTC for Monday holidays. Both can be run by hand from the
   Actions tab (`workflow_dispatch`, with a dry-run option). If `params/live.json` is
   committed, `forecast` uses it; otherwise the defaults.
+- **`anchor`** (runs after `forecast` in the same workflow): see *Solana usage*. It is
+  skipped on dry runs and when the `SOLANA_RPC_URL` / `SOLANA_KEYPAIR` secrets are not
+  set; if it fails, the forecast stands and the failure alert fires.
 
 ## Demo weekend rule
 
@@ -331,9 +338,30 @@ token re-pegs once arbitrage resumes.
 - **Prices are per token.** Every candle is requested for the xStock's own mint
   (`token=<mint>`), so a pool's price is the stock token's USD price whichever side
   of the pool it is on.
-- **Read-only.** Nothing is written onchain and no wallet is involved. Solana data
-  reaches the project only through CoinGecko's onchain (GeckoTerminal) endpoints; see
-  *CoinGecko usage*.
+- **Each live forecast is anchored on Solana.** Right after the Sunday forecast is
+  frozen, `wws anchor` writes its SHA-256 hash to Solana devnet in an SPL Memo
+  transaction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), signed by a
+  dedicated fee-payer wallet. The memo reads
+  `Weekend Wall Street forecast <friday_date> wws-forecast-v1 sha256:<hash>`. Anyone can
+  rebuild the hash from the site's JSON API and compare: the forecast can't have
+  changed after the cutoff without the hash changing. Running `wws anchor --weekend X`
+  again re-checks the memo onchain against the stored forecast. The transaction is
+  built by hand (legacy message, ed25519 signature), not with the Solana SDK.
+- **Hash recipe** (`wws-forecast-v1`): SHA-256 over
+
+  ```text
+  wws-forecast-v1
+  weekend=<friday_date>
+  cutoff_at=<YYYY-MM-DDTHH:MM:SSZ>
+  <symbol>,<label>,<t_f>,<t_s>,<implied_gap>
+  ```
+
+  with one line per live forecast, sorted by symbol (byte order), every line ending in
+  `\n`, and prices as the exact strings the API returns.
+- **Read-side.** Forecasts and scores are computed off-chain. Market data reaches the
+  project only through CoinGecko's onchain (GeckoTerminal) endpoints; see *CoinGecko
+  usage*. The only onchain write is the memo above. Anchoring needs `SOLANA_RPC_URL` and
+  `SOLANA_KEYPAIR` (or `SOLANA_KEYPAIR_PATH`); see `.env.example`.
 
 ## Tech stack
 
