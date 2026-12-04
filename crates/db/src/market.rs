@@ -86,6 +86,39 @@ pub async fn last_candle_at_many(
     Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
 }
 
+/// For each pool, the time up to which its candles are stored with no gap from
+/// the pool's start (`backtest fetch` sets it). Pools never fetched in full
+/// are absent from the map.
+pub async fn history_complete_to_many(
+    client: &Client,
+    pool_ids: &[i32],
+) -> Result<std::collections::HashMap<i32, DateTime<Utc>>> {
+    let rows = client
+        .query(
+            "select pool_id, complete_to from pool_history where pool_id = any($1)",
+            &[&pool_ids],
+        )
+        .await?;
+    Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+}
+
+/// Records that `pool_id`'s candles are complete up to `to`. Never moves it back.
+pub async fn set_history_complete_to(
+    client: &Client,
+    pool_id: i32,
+    to: DateTime<Utc>,
+) -> Result<()> {
+    client
+        .execute(
+            "insert into pool_history (pool_id, complete_to) values ($1, $2)
+             on conflict (pool_id) do update
+             set complete_to = greatest(pool_history.complete_to, excluded.complete_to)",
+            &[&pool_id, &to],
+        )
+        .await?;
+    Ok(())
+}
+
 /// Inserts hourly candles; ones already stored are left alone. Returns rows added.
 pub async fn insert_candles(client: &Client, pool_id: i32, rows: &[CandleRow]) -> Result<u64> {
     if rows.is_empty() {

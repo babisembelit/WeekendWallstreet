@@ -73,9 +73,32 @@ pub struct FetchStats {
     pub failures: Vec<String>,
 }
 
-/// Fetches each pool's hourly candles from where storage ends (or
-/// `not_before`, if later) up to the last complete hour before `until`. The
-/// candle in progress is never stored.
+/// Where a pool's fetch starts.
+///
+/// - Backtest (`not_before` is `None`): from where its history is known to be
+///   complete, else from the pool's start. Never from the newest stored
+///   candle: a live job may have stored a later weekend and skipped what lies
+///   between, and gaps can't be told from hours with no swaps.
+/// - Live (`not_before` is the weekend's start): from just after the newest
+///   stored candle, but not before the weekend.
+pub fn fetch_start(
+    pool_start: DateTime<Utc>,
+    newest: Option<DateTime<Utc>>,
+    complete_to: Option<DateTime<Utc>>,
+    not_before: Option<DateTime<Utc>>,
+) -> DateTime<Utc> {
+    match not_before {
+        None => complete_to.unwrap_or(pool_start),
+        Some(nb) => newest
+            .map_or(pool_start, |n| n + TimeDelta::hours(1))
+            .max(nb),
+    }
+}
+
+/// Fetches each pool's hourly candles up to the last complete hour before
+/// `until` (see [`fetch_start`] for where each starts). The candle in progress
+/// is never stored. A backtest fetch (no `not_before`) that succeeds records
+/// the pool's history as complete to `until`.
 pub async fn fetch_candles(
     client: &Client,
     cg: &CoinGecko,
@@ -89,13 +112,18 @@ pub async fn fetch_candles(
     let sink = PgSink(client);
     let ids: Vec<i32> = pools.iter().map(|p| p.id).collect();
     let last = market::last_candle_at_many(client, &ids).await?;
+    let complete = match not_before {
+        None => market::history_complete_to_many(client, &ids).await?,
+        Some(_) => Default::default(),
+    };
     for (i, p) in pools.iter().enumerate() {
-        let from = match last.get(&p.id) {
-            Some(last) => *last + TimeDelta::hours(1),
-            None => p.created_at.map_or(launch, |c| c.max(launch)),
-        };
-        // Live jobs need only the weekend: skip older history a pool lacks.
-        let from = not_before.map_or(from, |nb| from.max(nb));
+        let pool_start = p.created_at.map_or(launch, |c| c.max(launch));
+        let from = fetch_start(
+            pool_start,
+            last.get(&p.id).copied(),
+            complete.get(&p.id).copied(),
+            not_before,
+        );
         if from >= until {
             continue;
         }
@@ -106,6 +134,9 @@ pub async fn fetch_candles(
             Ok(candles) => {
                 let rows: Vec<CandleRow> = candles.iter().map(ingest_candle_to_row).collect();
                 stats.candles_added += market::insert_candles(client, p.id, &rows).await?;
+                if not_before.is_none() {
+                    market::set_history_complete_to(client, p.id, until).await?;
+                }
                 stats.pools += 1;
             }
             Err(e) => stats
@@ -184,4 +215,48 @@ pub async fn fetch_stock_window<S: RawSink>(
         candles.insert(p.id, c.iter().map(ingest_candle_to_row).collect());
     }
     Ok(candles)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn t(d: u32, h: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 11, d, h, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn backtest_backfills_history_a_live_job_skipped() {
+        // A live job stored 26 Nov onwards; the backtest never ran.
+        let start = t(1, 0);
+        assert_eq!(fetch_start(start, Some(t(30, 12)), None, None), start);
+    }
+
+    #[test]
+    fn backtest_resumes_where_history_is_complete() {
+        // Complete to 20 Nov; a live job then stored 26–30 Nov. Resume at 20
+        // Nov, not after the newest candle, so 20–26 Nov is fetched.
+        assert_eq!(
+            fetch_start(t(1, 0), Some(t(30, 12)), Some(t(20, 0)), None),
+            t(20, 0)
+        );
+    }
+
+    #[test]
+    fn live_skips_to_the_weekend_and_after_what_it_has() {
+        let start = t(1, 0);
+        // Nothing stored: start at the weekend.
+        assert_eq!(fetch_start(start, None, None, Some(t(27, 0))), t(27, 0));
+        // Older candles only: still the weekend.
+        assert_eq!(
+            fetch_start(start, Some(t(10, 0)), Some(t(10, 0)), Some(t(27, 0))),
+            t(27, 0)
+        );
+        // Part of the weekend stored: after the newest candle.
+        assert_eq!(
+            fetch_start(start, Some(t(28, 5)), None, Some(t(27, 0))),
+            t(28, 6)
+        );
+    }
 }

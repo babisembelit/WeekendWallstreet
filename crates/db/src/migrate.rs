@@ -29,6 +29,11 @@ pub const MIGRATIONS: &[(i32, &str, &str)] = &[
         "remove_equity_data",
         include_str!("../../../migrations/0005_remove_equity_data.sql"),
     ),
+    (
+        6,
+        "pool_history",
+        include_str!("../../../migrations/0006_pool_history.sql"),
+    ),
 ];
 
 #[derive(Debug, PartialEq, Eq)]
