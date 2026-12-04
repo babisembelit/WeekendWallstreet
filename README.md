@@ -32,24 +32,26 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 Needs only Rust (`rust-toolchain.toml` picks the version):
 
 ```bash
-cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json
+cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json --params-file params/backtest.json
 ```
 
 This rebuilds the weekend of 20–23 Nov 2026 (a holdout weekend) for every in-scope
 stock from the CoinGecko responses recorded in `data/replay/2026-11-20.json`. It runs the
 same code path as the live jobs, with the client answering from the file instead of the
 network: forecast (T_F, T_S, ĝ), trust label, and the Monday score (T_M, g, hit).
-Trust and pricing flags still apply, so you can try other floors offline, e.g.
-`--min-volume 50000 --symbols NVDAX TSLAX` (see `wws replay --help`). Pool choice and
-the request window are fixed when the file is recorded; a request it doesn't hold is
-an error, never a live call.
+`params/backtest.json` holds the committed parameters the published holdout used, so the
+output matches the scorecard. Leave it out to try your own trust and pricing flags offline,
+e.g. `--price vwap:3 --min-volume 50000 --symbols NVDAX TSLAX` (see `wws replay --help`).
+Pool choice and the request window are fixed when the file is recorded; a request it
+doesn't hold is an error, never a live call.
 
 > **An unusual weekend.** 20–23 Nov 2026 was a very volatile week, and the first row
-> shows it: NVDAx's token went from 125.71 at Friday's close (T_F) to 168.08 after
-> Monday's open (T_M), +33.7%. That is the real move, not a data error: the token
+> shows it: NVDAx's token went from 129.83 at Friday's close (T_F, 3-hour VWAP) to 168.08
+> after Monday's open (T_M), +29.5%. That is the real move, not a data error: the token
 > tracked the stock through a sharp Friday sell-off and Monday rebound. Over the weekend
-> on Solana it had already risen +6.9% (T_S 134.40), so the forecast called the
-> direction but well under the size. All figures are CoinGecko token prices.
+> on Solana it rose +3.8% (T_S 134.72), the right direction but far short of the size.
+> It is labelled Noise because its pools disagreed by more than 2% at the cutoff, so it
+> doesn't count toward the Signal headline. All figures are CoinGecko token prices.
 
 To run against live data instead, see *Setup* (CoinGecko paid API key and Postgres).
 
@@ -112,7 +114,7 @@ tables and columns and deleted the equity responses stored before v3 (N-9).
 Replay one weekend:
 
 ```bash
-cargo run --release -p wws-cli -- replay --weekend 2026-11-28
+cargo run --release -p wws-cli -- replay --weekend 2026-11-27 --params-file params/backtest.json
 ```
 
 ## Website (Cloudflare Worker)
@@ -193,10 +195,10 @@ cargo run -p wws-cli -- backtest run --period tuning --save-params params/backte
 cargo run -p wws-cli -- backtest run --period holdout
 
 # 4. One weekend, from stored data (pass the last session before the weekend).
-cargo run -p wws-cli -- replay --weekend 2026-11-20
+cargo run -p wws-cli -- replay --weekend 2026-11-20 --params-file params/backtest.json
 
 # 5. Or from a recorded file: no key, no database (see "Try it" above).
-cargo run -p wws-cli -- replay --fixture data/replay/2026-11-20.json
+cargo run -p wws-cli -- replay --fixture data/replay/2026-11-20.json --params-file params/backtest.json
 
 # Record a weekend's file (live calls; reads pools from Postgres, writes nothing to it).
 cargo run -p wws-cli -- backtest record-fixture --weekend 2026-11-20 --out data/replay/2026-11-20.json
