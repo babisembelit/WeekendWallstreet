@@ -6,7 +6,7 @@ the weekend and resume at the open, when arbitrage pulls the token back to the s
 Every forecast is scored against the token's own price after Monday's open, and the
 track record is public, misses included. Every number comes from CoinGecko onchain data.
 
-**Live app:** https://weekend-wall-street.weekendwallstreet.workers.dev
+**Live app:** https://app.weekendwallstreet.workers.dev
 (scorecard, weekend pages and methodology; [JSON API](#website-cloudflare-worker) under the same host).
 
 > **How this differs from the Builder Kit.** The Long Tail Builder Kit's "Tokenized

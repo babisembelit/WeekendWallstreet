@@ -1,5 +1,5 @@
-# Cloudflare Worker for the Weekend Wall Street website (Q-23 probe for now).
-name = "weekend-wall-street"
+# Cloudflare Worker for the Weekend Wall Street website: app.weekendwallstreet.workers.dev
+name = "app"
 main = "build/index.js"
 compatibility_date = "2026-11-01"
 
