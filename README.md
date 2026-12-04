@@ -41,6 +41,13 @@ Trust and pricing flags still apply, so you can try other floors offline, e.g.
 the request window are fixed when the file is recorded; a request it doesn't hold is
 an error, never a live call.
 
+> **An unusual weekend.** 20–23 Nov 2026 was a very volatile week, and the first row
+> shows it: NVDAx's token went from 125.71 at Friday's close (T_F) to 168.08 after
+> Monday's open (T_M), +33.7%. That is the real move, not a data error: the token
+> tracked the stock through a sharp Friday sell-off and Monday rebound. Over the weekend
+> on Solana it had already risen +6.9% (T_S 134.40), so the forecast called the
+> direction but well under the size. All figures are CoinGecko token prices.
+
 To run against live data instead, see *Setup* (CoinGecko paid API key and Postgres).
 
 ## How it works
