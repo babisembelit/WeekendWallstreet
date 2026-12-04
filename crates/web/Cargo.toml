@@ -1,6 +1,6 @@
 [package]
 name = "wws-web"
-description = "Read-only website: Axum routes, Askama pages, plotters SVG charts."
+description = "Read-only website: Axum routes, Askama pages, SVG charts."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,13 +9,33 @@ rust-version.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# Native preview server: same pages as the Worker, from fixtures/preview.json or Neon.
+[[bin]]
+name = "wws-preview"
+required-features = ["preview"]
+
+[features]
+preview = ["dep:axum", "dep:tokio", "dep:tokio-postgres", "dep:wws-db", "dep:anyhow", "dep:dotenvy"]
+
 [dependencies]
 askama = "0.16"
+chrono.workspace = true
+chrono-tz.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wws-core = { path = "../core" }
 
-# Cloudflare Worker build only (wasm32). The Render fallback would add a native
-# server binary instead; routes and templates stay shared.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum = { version = "0.8", optional = true }
+tokio = { workspace = true, optional = true }
+tokio-postgres = { workspace = true, optional = true }
+wws-db = { path = "../db", optional = true }
+anyhow = { workspace = true, optional = true }
+dotenvy = { workspace = true, optional = true }
+
+# Cloudflare Worker build only (wasm32).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-axum = { version = "0.8", default-features = false }
+axum = { version = "0.8", default-features = false, features = ["json"] }
 worker = { version = "0.9", features = ["http", "axum", "tokio-postgres"] }
 tokio-postgres = { version = "0.7", default-features = false, features = ["js"] }
 tower-service = "0.3"

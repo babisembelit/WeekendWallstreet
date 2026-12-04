@@ -1,0 +1,319 @@
+//! What the pages and the JSON API show. Platform-independent: filled from Neon
+//! (Worker, preview server) or from `fixtures/preview.json` (preview server).
+//!
+//! Prices are display values here (f64). Storage and math stay in `numeric` /
+//! `Decimal`; nothing on the website computes a forecast or a score, it only
+//! aggregates scores the jobs wrote.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use wws_core::split::{period_of, Period};
+
+/// One weekend with every stock's forecast and, once scored, its result.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Weekend {
+    /// Last session before the weekend (Thursday when Friday is a holiday).
+    pub friday_date: NaiveDate,
+    /// `live` (frozen at the cutoff) or `backtest` (labelled "backtested").
+    pub kind: String,
+    /// Preview data that is not a real forecast. Never true for rows from Neon.
+    #[serde(default)]
+    pub sample: bool,
+    pub friday_close_at: DateTime<Utc>,
+    pub cutoff_at: DateTime<Utc>,
+    pub monday_open_at: DateTime<Utc>,
+    pub t_m_at: Option<DateTime<Utc>>,
+    /// When the live forecast was frozen; None for backtests.
+    pub published_at: Option<DateTime<Utc>>,
+    pub rows: Vec<Row>,
+}
+
+/// One stock on one weekend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Row {
+    pub symbol: String,
+    pub ticker: String,
+    pub name: String,
+    /// signal | mixed | noise
+    pub label: String,
+    pub t_f: f64,
+    pub t_s: f64,
+    /// ĝ = T_S / T_F − 1
+    pub implied_gap: f64,
+    /// Trust gates that failed; None when not recorded.
+    pub failed_gates: Option<Vec<String>>,
+    /// T_M: the token price after the open. None until scored, or when the T_M
+    /// candle had no trade (left unscored, never filled in).
+    pub t_m: Option<f64>,
+    /// g = T_M / T_F − 1
+    pub actual_gap: Option<f64>,
+    /// None when |g| is under the deadband (no direction) or unscored.
+    pub hit: Option<bool>,
+    pub abs_error: Option<f64>,
+    /// |g|: the error of the naive guess g = 0.
+    pub naive_abs_error: Option<f64>,
+}
+
+impl Row {
+    pub fn is_scored(&self) -> bool {
+        self.abs_error.is_some() && self.naive_abs_error.is_some()
+    }
+}
+
+impl Weekend {
+    pub fn period(&self) -> Period {
+        period_of(self.friday_date)
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.kind == "live"
+    }
+
+    /// Any row scored: the page shows the Monday Scorecard, else the Sunday Forecast.
+    pub fn is_scored(&self) -> bool {
+        self.rows.iter().any(Row::is_scored)
+    }
+
+    pub fn summary(&self) -> Summary {
+        Summary::of(self.rows.iter())
+    }
+
+    pub fn signal_summary(&self) -> Summary {
+        Summary::of(self.rows.iter().filter(|r| r.label == "signal"))
+    }
+}
+
+/// Aggregate of scored rows. Skill = 1 − Σ|ĝ − g| / Σ|g| against the naive g = 0.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Summary {
+    pub forecasts: usize,
+    pub scored: usize,
+    /// Scored rows with a direction (|g| above the deadband).
+    pub with_direction: usize,
+    pub hits: usize,
+    pub sum_abs_error: f64,
+    pub sum_naive_abs_error: f64,
+}
+
+impl Summary {
+    pub fn of<'a>(rows: impl Iterator<Item = &'a Row>) -> Self {
+        let mut s = Summary::default();
+        for r in rows {
+            s.add(r);
+        }
+        s
+    }
+
+    pub fn add(&mut self, r: &Row) {
+        self.forecasts += 1;
+        let (Some(e), Some(n)) = (r.abs_error, r.naive_abs_error) else {
+            return;
+        };
+        self.scored += 1;
+        self.sum_abs_error += e;
+        self.sum_naive_abs_error += n;
+        if let Some(hit) = r.hit {
+            self.with_direction += 1;
+            self.hits += usize::from(hit);
+        }
+    }
+
+    pub fn merge(&mut self, o: &Summary) {
+        self.forecasts += o.forecasts;
+        self.scored += o.scored;
+        self.with_direction += o.with_direction;
+        self.hits += o.hits;
+        self.sum_abs_error += o.sum_abs_error;
+        self.sum_naive_abs_error += o.sum_naive_abs_error;
+    }
+
+    /// None when nothing is scored or every g was zero.
+    pub fn skill(&self) -> Option<f64> {
+        (self.scored > 0 && self.sum_naive_abs_error > 0.0)
+            .then(|| 1.0 - self.sum_abs_error / self.sum_naive_abs_error)
+    }
+
+    pub fn direction_accuracy(&self) -> Option<f64> {
+        (self.with_direction > 0).then(|| self.hits as f64 / self.with_direction as f64)
+    }
+
+    /// Scored, and no better than the naive guess on error.
+    pub fn loses_to_naive(&self) -> bool {
+        self.skill().is_some_and(|s| s <= 0.0)
+    }
+
+    pub fn mean_abs_error(&self) -> Option<f64> {
+        (self.scored > 0).then(|| self.sum_abs_error / self.scored as f64)
+    }
+
+    pub fn mean_naive_abs_error(&self) -> Option<f64> {
+        (self.scored > 0).then(|| self.sum_naive_abs_error / self.scored as f64)
+    }
+}
+
+/// The scorecard across weekends (P-2): holdout and live lead, tuning is shown
+/// apart as "in sample".
+#[derive(Debug, Clone, Serialize)]
+pub struct Scorecard {
+    pub periods: Vec<PeriodCard>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PeriodCard {
+    /// live | holdout | tuning
+    pub period: String,
+    pub all: Summary,
+    pub signal: Summary,
+    pub weekends: Vec<WeekendLine>,
+    /// Signal rows only, per stock, best skill first.
+    pub stocks: Vec<StockLine>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WeekendLine {
+    pub friday_date: NaiveDate,
+    pub kind: String,
+    pub all: Summary,
+    pub signal: Summary,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StockLine {
+    pub symbol: String,
+    pub name: String,
+    pub signal: Summary,
+}
+
+/// Display order on the scorecard (P-2, TDD "Backtest and replay" rule 5).
+const PERIOD_ORDER: [Period; 3] = [Period::Live, Period::Holdout, Period::Tuning];
+
+impl Scorecard {
+    pub fn build(weekends: &[Weekend]) -> Self {
+        let periods = PERIOD_ORDER
+            .iter()
+            .filter_map(|&p| {
+                let mut ws: Vec<&Weekend> = weekends
+                    .iter()
+                    .filter(|w| !w.sample && w.period() == p && w.is_scored())
+                    .collect();
+                if ws.is_empty() {
+                    return None;
+                }
+                ws.sort_by_key(|w| std::cmp::Reverse(w.friday_date));
+                let mut all = Summary::default();
+                let mut signal = Summary::default();
+                let mut stocks: std::collections::BTreeMap<&str, StockLine> = Default::default();
+                let lines = ws
+                    .iter()
+                    .map(|w| {
+                        let (a, s) = (w.summary(), w.signal_summary());
+                        all.merge(&a);
+                        signal.merge(&s);
+                        for r in w.rows.iter().filter(|r| r.label == "signal") {
+                            stocks
+                                .entry(&r.symbol)
+                                .or_insert_with(|| StockLine {
+                                    symbol: r.symbol.clone(),
+                                    name: r.name.clone(),
+                                    signal: Summary::default(),
+                                })
+                                .signal
+                                .add(r);
+                        }
+                        WeekendLine {
+                            friday_date: w.friday_date,
+                            kind: w.kind.clone(),
+                            all: a,
+                            signal: s,
+                        }
+                    })
+                    .collect();
+                let mut stocks: Vec<StockLine> = stocks.into_values().collect();
+                stocks.sort_by(|a, b| {
+                    let key = |s: &StockLine| s.signal.skill().unwrap_or(f64::NEG_INFINITY);
+                    key(b).total_cmp(&key(a)).then(a.symbol.cmp(&b.symbol))
+                });
+                Some(PeriodCard {
+                    period: p.as_str().to_string(),
+                    all,
+                    signal,
+                    weekends: lines,
+                    stocks,
+                })
+            })
+            .collect();
+        Scorecard { periods }
+    }
+}
+
+/// The weekend the home page shows: the newest one, live preferred on a tie.
+pub fn latest(weekends: &[Weekend]) -> Option<&Weekend> {
+    weekends
+        .iter()
+        .max_by(|a, b| (a.friday_date, a.is_live()).cmp(&(b.friday_date, b.is_live())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(label: &str, gh: f64, g: Option<f64>) -> Row {
+        Row {
+            symbol: "X".into(),
+            ticker: "X".into(),
+            name: "X".into(),
+            label: label.into(),
+            t_f: 100.0,
+            t_s: 100.0 * (1.0 + gh),
+            implied_gap: gh,
+            failed_gates: None,
+            t_m: g.map(|g| 100.0 * (1.0 + g)),
+            actual_gap: g,
+            hit: g.and_then(|g| (g.abs() >= 0.001).then_some((gh > 0.0) == (g > 0.0))),
+            abs_error: g.map(|g| (gh - g).abs()),
+            naive_abs_error: g.map(f64::abs),
+        }
+    }
+
+    #[test]
+    fn summary_skill_and_direction() {
+        let rows = [
+            row("signal", 0.02, Some(0.04)),  // err .02, naive .04, hit
+            row("signal", 0.01, Some(-0.01)), // err .02, naive .01, miss
+            row("noise", 0.03, Some(0.0005)), // no direction, err .0295
+            row("signal", 0.05, None),        // unscored
+        ];
+        let s = Summary::of(rows.iter());
+        assert_eq!(
+            (s.forecasts, s.scored, s.with_direction, s.hits),
+            (4, 3, 2, 1)
+        );
+        let skill = s.skill().unwrap();
+        assert!((skill - (1.0 - 0.0695 / 0.0505)).abs() < 1e-12);
+        assert_eq!(s.direction_accuracy(), Some(0.5));
+        assert_eq!(Summary::default().skill(), None);
+    }
+
+    #[test]
+    fn scorecard_orders_periods_and_skips_samples() {
+        let t = "2026-11-20T21:00:00Z".parse().unwrap();
+        let w = |d: &str, sample: bool| Weekend {
+            friday_date: d.parse().unwrap(),
+            kind: "backtest".into(),
+            sample,
+            friday_close_at: t,
+            cutoff_at: t,
+            monday_open_at: t,
+            t_m_at: None,
+            published_at: None,
+            rows: vec![row("signal", 0.02, Some(0.03))],
+        };
+        let card = Scorecard::build(&[
+            w("2026-01-09", false),
+            w("2026-11-20", false),
+            w("2026-12-04", true),
+        ]);
+        let names: Vec<_> = card.periods.iter().map(|p| p.period.as_str()).collect();
+        assert_eq!(names, ["holdout", "tuning"]);
+    }
+}

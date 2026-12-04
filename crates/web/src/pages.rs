@@ -1,8 +1,136 @@
-//! Askama page types. Platform-independent so the Render fallback can reuse them.
+//! Askama page types. Platform-independent: the Worker and the native preview
+//! server render the same pages.
 
 use askama::Template;
+use chrono::NaiveDate;
 
-/// One row read from the database, shown by the Q-23 spike page.
+use crate::chart;
+use crate::model::{Row, Scorecard, Summary, Weekend};
+
+/// Links in the weekend switcher.
+#[derive(Debug, Clone)]
+pub struct WeekendLink {
+    pub friday_date: NaiveDate,
+    pub kind: String,
+    pub scored: bool,
+}
+
+impl WeekendLink {
+    pub fn of(w: &Weekend) -> Self {
+        WeekendLink {
+            friday_date: w.friday_date,
+            kind: w.kind.clone(),
+            scored: w.is_scored(),
+        }
+    }
+}
+
+/// One weekend: the Sunday Forecast (P-1) before T_M, the Monday Scorecard (P-3) after.
+#[derive(Template)]
+#[template(path = "weekend.html")]
+pub struct WeekendPage {
+    pub nav: &'static str,
+    pub w: Weekend,
+    pub rows: Vec<Row>,
+    pub all: Summary,
+    pub signal: Summary,
+    pub chart_svg: Option<String>,
+    pub others: Vec<WeekendLink>,
+}
+
+impl WeekendPage {
+    pub fn new(w: Weekend, others: Vec<WeekendLink>) -> Self {
+        let mut rows = w.rows.clone();
+        rows.sort_by(|a, b| {
+            label_rank(&a.label)
+                .cmp(&label_rank(&b.label))
+                .then(b.implied_gap.abs().total_cmp(&a.implied_gap.abs()))
+        });
+        let chart_svg = w.is_scored().then(|| {
+            chart::forecast_vs_outcome(
+                &w.rows,
+                &format!("Forecast against outcome, weekend of {}", w.friday_date),
+            )
+        });
+        WeekendPage {
+            nav: "weekend",
+            all: w.summary(),
+            signal: w.signal_summary(),
+            rows,
+            chart_svg,
+            others,
+            w,
+        }
+    }
+
+    pub fn period(&self) -> &'static str {
+        self.w.period().as_str()
+    }
+
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let n = |l: &str| self.rows.iter().filter(|r| r.label == l).count();
+        (n("signal"), n("mixed"), n("noise"))
+    }
+}
+
+fn label_rank(l: &str) -> u8 {
+    match l {
+        "signal" => 0,
+        "mixed" => 1,
+        _ => 2,
+    }
+}
+
+/// Every scored weekend, holdout and live first, tuning apart (P-2).
+#[derive(Template)]
+#[template(path = "scorecard.html")]
+pub struct ScorecardPage {
+    pub nav: &'static str,
+    pub card: Scorecard,
+}
+
+impl ScorecardPage {
+    pub fn new(weekends: &[Weekend]) -> Self {
+        ScorecardPage {
+            nav: "scorecard",
+            card: Scorecard::build(weekends),
+        }
+    }
+}
+
+/// P-15.
+#[derive(Template)]
+#[template(path = "methodology.html")]
+pub struct MethodologyPage {
+    pub nav: &'static str,
+}
+
+impl Default for MethodologyPage {
+    fn default() -> Self {
+        MethodologyPage { nav: "methodology" }
+    }
+}
+
+/// No data yet, unknown weekend, or the database is unreachable.
+#[derive(Template)]
+#[template(path = "message.html")]
+pub struct MessagePage {
+    pub nav: &'static str,
+    pub heading: String,
+    pub body: String,
+}
+
+impl MessagePage {
+    pub fn new(heading: impl Into<String>, body: impl Into<String>) -> Self {
+        MessagePage {
+            nav: "",
+            heading: heading.into(),
+            body: body.into(),
+        }
+    }
+}
+
+/// One row read from the database: the Q-23 probe, kept at /_probe.
 #[derive(Debug, Clone)]
 pub struct DbProbe {
     pub database: String,
@@ -16,23 +144,44 @@ pub struct ProbePage {
     pub probe: Result<DbProbe, String>,
 }
 
+pub const STYLE_CSS: &str = include_str!("../static/style.css");
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn renders_ok_and_error() {
-        let ok = ProbePage {
-            probe: Ok(DbProbe {
-                database: "neondb".into(),
-                server_version: "PostgreSQL 17".into(),
-                server_time: "2026-12-03 13:00:00+00".into(),
-            }),
-        }
-        .render()
-        .unwrap();
-        assert!(ok.contains("neondb"));
+    fn preview() -> Vec<Weekend> {
+        crate::source::from_json(include_str!("../fixtures/preview.json")).unwrap()
+    }
 
+    #[test]
+    fn renders_forecast_and_scorecard_states() {
+        let ws = preview();
+        let links: Vec<_> = ws.iter().map(WeekendLink::of).collect();
+        for w in &ws {
+            let html = WeekendPage::new(w.clone(), links.clone()).render().unwrap();
+            assert!(html.contains("CoinGecko"));
+            assert!(html.contains("NVDAX"));
+            if w.is_scored() {
+                assert!(html.contains("Monday Scorecard"));
+                assert!(html.contains("backtested"));
+                assert!(html.contains("<svg"));
+            } else {
+                assert!(html.contains("Sunday Forecast"));
+                assert!(html.contains("Sample data"));
+            }
+        }
+        let card = ScorecardPage::new(&ws).render().unwrap();
+        assert!(card.contains("Holdout"));
+        assert!(
+            !card.contains("2026-12-04"),
+            "sample weekends stay off the scorecard"
+        );
+        MethodologyPage::default().render().unwrap();
+    }
+
+    #[test]
+    fn probe_escapes_errors() {
         let err = ProbePage {
             probe: Err("<boom>".into()),
         }

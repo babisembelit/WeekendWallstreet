@@ -128,7 +128,22 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB="$DATABASE_URL" npx wrangler de
 npx wrangler deploy
 ```
 
-`/` shows one row read from the database; `/healthz` returns `ok`.
+Routes: `/` (latest weekend: Sunday Forecast, then Monday Scorecard once scored),
+`/weekends/{friday_date}`, `/scorecard` (live and holdout first, tuning apart),
+`/methodology`, `/api/weekends/latest`, `/api/weekends/{friday_date}` (JSON),
+`/healthz`, and `/_probe` (one row from Neon).
+
+### Preview the website without wrangler
+
+The same pages and JSON, served by plain Axum on <http://127.0.0.1:8787>:
+
+```bash
+cargo run -p wws-web --features preview --bin wws-preview               # crates/web/fixtures/preview.json
+cargo run -p wws-web --features preview --bin wws-preview -- --database # reads Neon via DATABASE_URL
+```
+
+`fixtures/preview.json` holds the real 20 Nov replay and a copy of it marked as sample
+data (shown with a banner, kept off the scorecard) for the unscored Sunday Forecast state.
 
 ## Method (proposals until the backtest settles Q-10 to Q-12)
 

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Weekend Wall Street{% endblock %}</title>
+  <meta name="description" content="Sunday-night forecasts of where each tokenized US stock on Solana re-pegs after Monday's open, scored in public, misses included.">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site">
+    <div class="wrap">
+      <a class="brand" href="/">Weekend Wall Street</a>
+      <nav>
+        <a href="/"{% if nav == "weekend" %} aria-current="page"{% endif %}>This weekend</a>
+        <a href="/scorecard"{% if nav == "scorecard" %} aria-current="page"{% endif %}>Scorecard</a>
+        <a href="/methodology"{% if nav == "methodology" %} aria-current="page"{% endif %}>Methodology</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+{% block content %}{% endblock %}
+  </main>
+  <footer class="site">
+    <div class="wrap">
+      <p class="attribution">
+        Every price on this site is a token price from
+        <a href="https://www.coingecko.com/en/api" rel="noopener">CoinGecko</a>
+        onchain data (GeckoTerminal pools on Solana). Data provided by CoinGecko.
+      </p>
+      <p class="fine">
+        Not investment advice. Forecasts are frozen before Monday's open and never edited.
+        No equity price is shown or used. <a href="/methodology">How it works</a> ·
+        <a href="https://github.com/babisembelit/WeekendWallstreet" rel="noopener">Source</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

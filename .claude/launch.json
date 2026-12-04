@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-preview",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": ["run", "-q", "-p", "wws-web", "--features", "preview", "--bin", "wws-preview"],
+      "port": 8787
+    }
+  ]
+}

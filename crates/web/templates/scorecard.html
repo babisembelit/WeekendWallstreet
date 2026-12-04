@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Scorecard · Weekend Wall Street{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Scorecard</p>
+  <h1>Does the weekend move hold on Monday?</h1>
+  <p class="lede">
+    Every scored weekend, against the naive guess that each token goes back to its Friday price.
+    Headline numbers come from live weekends and the holdout, a period the method was never tuned
+    on. The tuning period is shown last and is in sample. Misses stay on the page.
+  </p>
+</section>
+
+{% if card.periods.is_empty() %}
+<p class="empty">No weekend has been scored yet. The first live score lands after Monday's open.</p>
+{% endif %}
+
+{% for p in card.periods %}
+<section class="period {{ p.period }}">
+  <div class="table-head">
+    <h2>
+      {% if p.period == "live" %}Live weekends{% else if p.period == "holdout" %}Holdout, 1 Jul – 27 Nov 2026{% else %}Tuning period (in sample), to 26 Jun 2026{% endif %}
+    </h2>
+    <p class="note">{{ p.weekends.len() }} weekend{% if p.weekends.len() != 1 %}s{% endif %}{% if p.period != "live" %} · backtested{% endif %}</p>
+  </div>
+
+  <div class="tiles">
+    <div class="tile">
+      <p class="k">Skill vs naive, Signal</p>
+      <p class="v">{{ crate::fmt::skill(p.signal.skill()) }}</p>
+      <p class="s">{{ p.signal.scored }} forecasts · all stocks {{ crate::fmt::skill(p.all.skill()) }}</p>
+    </div>
+    <div class="tile">
+      <p class="k">Direction right, Signal</p>
+      <p class="v">{{ crate::fmt::rate(p.signal.direction_accuracy()) }}</p>
+      <p class="s">{{ p.signal.hits }} of {{ p.signal.with_direction }} · all {{ crate::fmt::rate(p.all.direction_accuracy()) }}</p>
+    </div>
+    <div class="tile">
+      <p class="k">Mean error, Signal</p>
+      <p class="v">{{ crate::fmt::rate(p.signal.mean_abs_error()) }}</p>
+      <p class="s">naive guess {{ crate::fmt::rate(p.signal.mean_naive_abs_error()) }}</p>
+    </div>
+  </div>
+
+  {% if p.signal.loses_to_naive() %}
+  <p class="verdict miss">In this period the forecast does not beat the naive guess on error for Signal stocks.</p>
+  {% endif %}
+
+  <div class="cols">
+    <div>
+      <h3>By weekend</h3>
+      <div class="table-scroll">
+      <table class="rows compact">
+        <thead><tr><th scope="col">Weekend</th><th scope="col" class="num">Signal</th><th scope="col" class="num">Skill</th><th scope="col" class="num">Direction</th><th scope="col" class="num">Skill, all</th></tr></thead>
+        <tbody>
+        {% for l in p.weekends %}
+          <tr>
+            <th scope="row"><a href="/weekends/{{ l.friday_date }}">{{ crate::fmt::day(l.friday_date) }}</a></th>
+            <td class="num">{{ l.signal.scored }}</td>
+            <td class="num">{{ crate::fmt::skill(l.signal.skill()) }}</td>
+            <td class="num">{{ crate::fmt::rate(l.signal.direction_accuracy()) }}</td>
+            <td class="num">{{ crate::fmt::skill(l.all.skill()) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+    <div>
+      <h3>By stock, Signal only</h3>
+      <div class="table-scroll">
+      <table class="rows compact">
+        <thead><tr><th scope="col">Stock</th><th scope="col" class="num">Weekends</th><th scope="col" class="num">Skill</th><th scope="col" class="num">Direction</th></tr></thead>
+        <tbody>
+        {% for s in p.stocks %}
+          <tr>
+            <th scope="row"><span class="sym">{{ s.symbol }}</span></th>
+            <td class="num">{{ s.signal.scored }}</td>
+            <td class="num">{{ crate::fmt::skill(s.signal.skill()) }}</td>
+            <td class="num">{{ crate::fmt::rate(s.signal.direction_accuracy()) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</section>
+{% endfor %}
+
+<p class="note">Skill = 1 − Σ|ĝ − g| / Σ|g|. Direction counts only moves of at least 0.1%. All prices: CoinGecko onchain data.</p>
+{% endblock %}
