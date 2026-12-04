@@ -113,7 +113,7 @@ impl From<Summary> for ApiSummary {
     }
 }
 
-pub const SOURCE: &str = "CoinGecko onchain (GeckoTerminal) token prices";
+pub const SOURCE: &str = "Powered by Coingecko API (https://www.coingecko.com/en/api/). On-chain data provided by GeckoTerminal.";
 
 /// `/api/weekends/latest` and `/api/weekends/{date}`
 pub fn api_weekend(weekend: Loaded<Option<Weekend>>) -> Response {

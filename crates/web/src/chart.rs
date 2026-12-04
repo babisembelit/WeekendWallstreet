@@ -94,8 +94,9 @@ pub fn forecast_vs_outcome(rows: &[Row], title: &str) -> String {
     if off_scale > 0 {
         let _ = write!(
             s,
-            r#"<text class="attribution" x="{PAD_L}" y="{:.1}">{off_scale} off the scale, pinned to the edge (hollow)</text>"#,
-            H - 8.0
+            r#"<text class="attribution" x="{:.1}" y="{:.1}">{off_scale} off the scale, pinned to the edge (hollow)</text>"#,
+            PAD_L + 6.0,
+            PAD_T + 14.0
         );
     }
     let _ = write!(
@@ -111,7 +112,7 @@ pub fn forecast_vs_outcome(rows: &[Row], title: &str) -> String {
     );
     let _ = write!(
         s,
-        r#"<text class="attribution" x="{:.1}" y="{:.1}" text-anchor="end">Data: CoinGecko onchain (GeckoTerminal) token prices</text></svg>"#,
+        r#"<a href="https://www.coingecko.com/en/api/"><text class="attribution" x="{:.1}" y="{:.1}" text-anchor="end">Powered by Coingecko API · On-chain data provided by GeckoTerminal</text></a></svg>"#,
         W - PAD_R,
         H - 8.0
     );
@@ -149,7 +150,7 @@ mod tests {
         let svg = forecast_vs_outcome(&[r("A<", Some(0.33)), r("B", None)], "t");
         assert_eq!(svg.matches("<circle").count(), 1);
         assert!(svg.contains("A&lt;"));
-        assert!(svg.contains("CoinGecko"));
+        assert!(svg.contains("Powered by Coingecko API"));
         assert!(svg.contains("+40%"), "domain rounds up to 40%");
     }
 

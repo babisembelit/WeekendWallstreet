@@ -160,7 +160,7 @@ mod tests {
         let links: Vec<_> = ws.iter().map(WeekendLink::of).collect();
         for w in &ws {
             let html = WeekendPage::new(w.clone(), links.clone()).render().unwrap();
-            assert!(html.contains("CoinGecko"));
+            assert!(html.contains("Powered by Coingecko API"));
             assert!(html.contains("NVDAX"));
             if w.is_scored() {
                 assert!(html.contains("Monday Scorecard"));
