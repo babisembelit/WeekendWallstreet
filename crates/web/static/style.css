@@ -159,6 +159,16 @@ section { margin-bottom: 2.25rem; }
 .math { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; overflow-x: auto; line-height: 1.7; }
 .callout { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: .75rem 1rem; }
 
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; margin-bottom: 2rem; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
+.step .k { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin: 0 0 .25rem; }
+.step h2 { font-size: 1.05rem; margin: 0 0 .35rem; }
+.step p { margin: 0; color: var(--muted); font-size: .92rem; }
+.step p.k { color: var(--muted); }
+.callout-box { max-width: 46rem; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 1.1rem 1.25rem; }
+.callout-box h2 { margin-bottom: .5rem; }
+.callout-box p { margin: .5rem 0; }
+
 @media (max-width: 40rem) {
   main { padding-top: 1.25rem; }
   .tile .v { font-size: 1.6rem; }

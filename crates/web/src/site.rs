@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::model::{self, Summary, Weekend};
 use crate::pages::{
-    MessagePage, MethodologyPage, ScorecardPage, WeekendLink, WeekendPage, STYLE_CSS,
+    MessagePage, MethodologyPage, ScorecardPage, WeekendLink, WeekendPage, WelcomePage, STYLE_CSS,
 };
 
 pub type Loaded<T> = Result<T, String>;
@@ -41,13 +41,7 @@ fn unavailable(e: &str) -> Response {
 pub fn weekend(links: Loaded<Vec<WeekendLink>>, weekend: Loaded<Option<Weekend>>) -> Response {
     match (links, weekend) {
         (Ok(links), Ok(Some(w))) => page(StatusCode::OK, &WeekendPage::new(w, links)),
-        (Ok(links), Ok(None)) if links.is_empty() => page(
-            StatusCode::OK,
-            &MessagePage::new(
-                "No forecasts yet",
-                "The first live forecast is frozen at the Sunday 8 pm ET cutoff.",
-            ),
-        ),
+        (Ok(links), Ok(None)) if links.is_empty() => page(StatusCode::OK, &WelcomePage::default()),
         (Ok(_), Ok(None)) => not_found(),
         (Err(e), _) | (_, Err(e)) => unavailable(&e),
     }

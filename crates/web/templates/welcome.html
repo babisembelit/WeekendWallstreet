@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Tokenized US stocks on Solana</p>
+  <h1>Does the weekend move hold on Monday?</h1>
+  <p class="lede">
+    US stock markets close on Friday afternoon, but tokenized stocks (xStocks) keep trading on
+    Solana all weekend. Every Sunday night this site freezes a forecast of where each token
+    re-pegs after Monday's open, read from how it traded over the weekend. Every Monday it scores
+    that forecast in public, misses included.
+  </p>
+</section>
+
+<section class="steps" aria-label="How it works">
+  <div class="step">
+    <p class="k">Friday 4 pm ET</p>
+    <h2>Market closes</h2>
+    <p>Minting and redeeming pause. The token now trades on its own, on Solana pools. Its price at the close is T_F.</p>
+  </div>
+  <div class="step">
+    <p class="k">Sunday 8 pm ET</p>
+    <h2>Forecast frozen</h2>
+    <p>The weekend move ĝ = T_S / T_F − 1 is published for every stock, with a trust label. Once published it is never edited.</p>
+  </div>
+  <div class="step">
+    <p class="k">Monday 11 am ET</p>
+    <h2>Scored</h2>
+    <p>Arbitrage has pulled each token back to its stock. Where it re-pegged (g) is scored against the forecast and against the naive guess of no move.</p>
+  </div>
+</section>
+
+<section class="callout-box">
+  <h2>No forecast has been published yet</h2>
+  <p>
+    Live forecasts start with the weekend of 5–6 December 2026: frozen at the Sunday 8 pm ET
+    cutoff and scored after Monday's open. Backtested weekends, labelled as such, will show on the
+    <a href="/scorecard">scorecard</a>, with results led by a holdout period the method was never
+    tuned on.
+  </p>
+  <p>
+    Until then you can replay a past weekend yourself, with no API key or database:
+  </p>
+  <pre class="math">cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json</pre>
+  <p>
+    <a href="/methodology">Read the methodology</a> ·
+    <a href="https://github.com/babisembelit/WeekendWallstreet" rel="noopener">Source and README</a>
+  </p>
+</section>
+{% endblock %}

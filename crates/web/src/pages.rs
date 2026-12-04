@@ -111,6 +111,20 @@ impl Default for MethodologyPage {
     }
 }
 
+/// The home page before any forecast exists: what the site does and when the
+/// first forecast lands.
+#[derive(Template)]
+#[template(path = "welcome.html")]
+pub struct WelcomePage {
+    pub nav: &'static str,
+}
+
+impl Default for WelcomePage {
+    fn default() -> Self {
+        WelcomePage { nav: "weekend" }
+    }
+}
+
 /// No data yet, unknown weekend, or the database is unreachable.
 #[derive(Template)]
 #[template(path = "message.html")]
@@ -178,6 +192,9 @@ mod tests {
             "sample weekends stay off the scorecard"
         );
         MethodologyPage::default().render().unwrap();
+        let welcome = WelcomePage::default().render().unwrap();
+        assert!(welcome.contains("No forecast has been published yet"));
+        assert!(welcome.contains("Powered by Coingecko API"));
     }
 
     #[test]
