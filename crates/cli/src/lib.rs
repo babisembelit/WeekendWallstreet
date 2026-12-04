@@ -5,3 +5,4 @@ pub mod data;
 pub mod engine;
 pub mod fixture;
 pub mod live;
+pub mod sweep;

@@ -62,6 +62,10 @@ pub struct ParamArgs {
     /// Trust ceiling: age of the price used, in hours.
     #[arg(long, default_value_t = 3)]
     pub max_stale_hours: i64,
+    /// Data-sanity cap: |implied gap| above this is a broken candle (Noise).
+    #[arg(long, default_value = "0.5")]
+    #[serde(default = "default_max_move")]
+    pub max_move: Decimal,
     /// Deepest pools per stock (plus the oldest pool).
     #[arg(long, default_value_t = 3)]
     pub max_pools: usize,
@@ -70,6 +74,10 @@ pub struct ParamArgs {
     #[arg(long, num_args = 1..)]
     #[serde(skip)]
     pub symbols: Vec<String>,
+}
+
+fn default_max_move() -> Decimal {
+    Decimal::new(5, 1)
 }
 
 impl ParamArgs {
@@ -106,6 +114,7 @@ impl ParamArgs {
                 min_active_hours: self.min_hours,
                 max_dispersion: self.max_dispersion,
                 max_staleness: TimeDelta::hours(self.max_stale_hours),
+                max_move: self.max_move,
                 ..TrustFloors::default()
             },
         })
@@ -153,12 +162,15 @@ pub async fn fetch(client: &Client, a: &ParamArgs) -> Result<FetchStats> {
 }
 
 /// Weekends since launch in `period` whose T_M time has passed.
-fn completed_weekends(p: &Params, period: Period) -> Result<Vec<WeekendWindow>> {
+pub(crate) fn completed_weekends(p: &Params, period: Period) -> Result<Vec<WeekendWindow>> {
     let now = Utc::now();
     let all = weekend::weekends_between(LAUNCH + Days::new(1), today_ny(), p.cutoff)?;
     let mut out = Vec::new();
     for w in all {
-        if split::period_of(w.id.0) == period && w.t_m_at(p.t_m)? < now {
+        if split::period_of(w.id.0) == period
+            && !split::is_excluded(w.id.0)
+            && w.t_m_at(p.t_m)? < now
+        {
             out.push(w);
         }
     }

@@ -27,7 +27,8 @@ expression: outcomes
         "staleness_at_cutoff": [
           0,
           0
-        ]
+        ],
+        "implied_gap": "0.0690950266757556567367760536"
       },
       "trust": {
         "label": "signal",
@@ -209,7 +210,8 @@ expression: outcomes
         "staleness_at_cutoff": [
           0,
           0
-        ]
+        ],
+        "implied_gap": "0.0260602610355777190507893443"
       },
       "trust": {
         "label": "signal",

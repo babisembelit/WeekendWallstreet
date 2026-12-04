@@ -1,7 +1,8 @@
 //! Trust gates that label each forecast (TDD: Trust score).
 //!
 //! A stock is Noise if weekend volume or activity is under a floor, pool depth
-//! is under a floor, or its pools disagree by more than a ceiling. The floors
+//! is under a floor, its pools disagree by more than a ceiling, or the implied
+//! gap is too large to be a real weekend move (a broken candle). The floors
 //! here are placeholders: the backtest sets them and the methodology page
 //! publishes them.
 
@@ -42,6 +43,8 @@ pub enum Gate {
     Disagreement,
     /// The price used at the close or the cutoff is older than allowed.
     Staleness,
+    /// |implied gap| is above the data-sanity cap: a broken candle, not a move.
+    MaxMove,
 }
 
 /// What the gates look at for one stock and weekend.
@@ -55,6 +58,9 @@ pub struct TrustInputs {
     pub dispersion_at_cutoff: Decimal,
     pub staleness_at_close: TimeDelta,
     pub staleness_at_cutoff: TimeDelta,
+    /// The forecast's implied gap, for the data-sanity cap.
+    #[serde(default)]
+    pub implied_gap: Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +70,8 @@ pub struct TrustFloors {
     pub min_reserve_usd: Decimal,
     pub max_dispersion: Decimal,
     pub max_staleness: TimeDelta,
+    /// Data-sanity cap on |implied gap|.
+    pub max_move: Decimal,
 }
 
 impl Default for TrustFloors {
@@ -75,6 +83,7 @@ impl Default for TrustFloors {
             min_reserve_usd: Decimal::from(50_000),
             max_dispersion: Decimal::new(2, 2), // 2%
             max_staleness: TimeDelta::hours(3),
+            max_move: Decimal::new(5, 1), // 50%
         }
     }
 }
@@ -109,6 +118,9 @@ pub fn assess(x: &TrustInputs, f: &TrustFloors) -> TrustResult {
     if x.staleness_at_close.max(x.staleness_at_cutoff) > f.max_staleness {
         failed.push(Gate::Staleness);
     }
+    if x.implied_gap.abs() > f.max_move {
+        failed.push(Gate::MaxMove);
+    }
     TrustResult {
         label: if failed.is_empty() {
             TrustLabel::Signal
@@ -139,6 +151,7 @@ mod tests {
             dispersion_at_cutoff: dec!(0.004),
             staleness_at_close: TimeDelta::zero(),
             staleness_at_cutoff: TimeDelta::minutes(30),
+            implied_gap: dec!(-0.266),
         }
     }
 
@@ -154,7 +167,7 @@ mod tests {
     #[test]
     fn each_gate_can_fail() {
         let f = TrustFloors::default();
-        let cases: [Case; 5] = [
+        let cases: [Case; 6] = [
             (|x| x.weekend_volume_usd = dec!(500), Gate::Volume),
             (|x| x.active_hours = 3, Gate::ActiveHours),
             (|x| x.reserve_usd = Some(dec!(900)), Gate::Depth),
@@ -163,6 +176,7 @@ mod tests {
                 |x| x.staleness_at_close = TimeDelta::hours(5),
                 Gate::Staleness,
             ),
+            (|x| x.implied_gap = dec!(1.2099), Gate::MaxMove),
         ];
         for (change, gate) in cases {
             let mut x = good();

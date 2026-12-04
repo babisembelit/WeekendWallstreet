@@ -125,6 +125,7 @@ fn run_stock(w: &WeekendWindow, s: &StockData, p: &Params) -> Outcome {
         dispersion_at_cutoff: at_cutoff.dispersion,
         staleness_at_close: staleness(&at_close),
         staleness_at_cutoff: staleness(&at_cutoff),
+        implied_gap: forecast.implied_gap,
     };
     let trust = trust::assess(&trust_inputs, &p.floors);
 

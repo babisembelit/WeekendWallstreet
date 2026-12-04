@@ -1,0 +1,14 @@
+{
+  "cutoff": "20:00:00",
+  "t_m": "11:00:00",
+  "price": "vwap:3",
+  "pools": "volume",
+  "stale_hours": 6,
+  "near_zero": "0.0025",
+  "min_volume": "25000",
+  "min_hours": 12,
+  "max_dispersion": "0.02",
+  "max_stale_hours": 3,
+  "max_move": "0.5",
+  "max_pools": 3
+}

@@ -11,6 +11,8 @@ struct Cli {
     command: Command,
 }
 
+// Parsed once at startup; a large variant costs nothing here.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// Apply pending database migrations (uses DATABASE_URL).
@@ -66,6 +68,7 @@ enum Command {
     },
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum BacktestAction {
     /// Bring pool candles (CoinGecko) up to date. Incremental: only what isn't
@@ -96,6 +99,20 @@ enum BacktestAction {
         #[arg(long)]
         write: bool,
         /// Where to write the JSON report (default: reports/backtest/run-<time>.json).
+        #[arg(long)]
+        json: Option<std::path::PathBuf>,
+    },
+    /// Run many parameter variants over the tuning period (never the holdout)
+    /// from stored candles, and print one comparison table.
+    Sweep {
+        #[command(flatten)]
+        params: wws_jobs::backtest::ParamArgs,
+        #[command(flatten)]
+        sweep: wws_jobs::sweep::SweepArgs,
+        /// Rows to print (all go to the JSON report).
+        #[arg(long, default_value_t = 25)]
+        top: usize,
+        /// Where to write the JSON report (default: reports/backtest/sweep-tuning-<time>.json).
         #[arg(long)]
         json: Option<std::path::PathBuf>,
     },
@@ -196,6 +213,20 @@ async fn main() -> Result<()> {
             let client = db().await?;
             let n = wws_jobs::backtest::record_fixture(&client, &params, weekend, &out).await?;
             println!("recorded {n} responses to {}", out.display());
+            Ok(())
+        }
+        Command::Backtest {
+            action:
+                BacktestAction::Sweep {
+                    params,
+                    sweep,
+                    top,
+                    json,
+                },
+        } => {
+            let client = db().await?;
+            let rows = wws_jobs::sweep::sweep(&client, &params, &sweep, json).await?;
+            wws_jobs::sweep::print_sweep(&rows, top);
             Ok(())
         }
         Command::Forecast {

@@ -8,6 +8,18 @@
 use chrono::NaiveDate;
 use serde::Serialize;
 
+/// Launch weekends, left out of every period. xStocks began trading on
+/// Solana on Mon 30 Jun 2025, so there was no Friday token price for the
+/// 27 Jun weekend, and in the 3 Jul weekend (Thu close, Mon 7 Jul) the
+/// arbitrage that re-pegs tokens to the stock was not working yet: there was
+/// no re-peg to forecast. Chosen on tuning data, before the holdout ran.
+pub const EXCLUDED: [NaiveDate; 2] = [date(2025, 6, 27), date(2025, 7, 3)];
+
+/// Whether the weekend whose last session is `friday_date` is left out.
+pub fn is_excluded(friday_date: NaiveDate) -> bool {
+    EXCLUDED.contains(&friday_date)
+}
+
 /// Weekends whose last session is on or after this date are holdout.
 pub const HOLDOUT_FROM: NaiveDate = date(2026, 7, 1);
 /// Weekends whose last session is on or after this date are live.
@@ -75,5 +87,11 @@ mod tests {
             .find(|w| period_of(w.id.0) == Period::Holdout)
             .unwrap();
         assert_eq!(first_holdout.id.0, d(2026, 7, 2));
+        let kept = all
+            .iter()
+            .filter(|w| period_of(w.id.0) == Period::Tuning && !is_excluded(w.id.0))
+            .count();
+        assert_eq!(kept, 51);
+        assert!(EXCLUDED.iter().all(|e| all.iter().any(|w| w.id.0 == *e)));
     }
 }
