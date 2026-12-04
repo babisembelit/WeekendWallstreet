@@ -144,6 +144,14 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     token, never the share.
   </p>
 
+  <p>
+    <strong>Known error:</strong> when a stock goes ex-dividend on a Friday, the xStock's
+    reinvestment multiplier takes effect at 00:30 UTC Saturday, inside the forecast window. The
+    token's per-unit price can step up by roughly the dividend yield (usually under 0.5%). The step
+    appears in both the forecast and the outcome, so it barely affects error, but it can count a
+    tiny move as a correct direction. We don't adjust for it.
+  </p>
+
   <h2>Why no stock prices</h2>
   <p>
     No free source of US equity prices allows showing them publicly, so none is fetched, stored or
