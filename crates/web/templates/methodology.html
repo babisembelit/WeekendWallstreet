@@ -78,8 +78,9 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     <li><strong>Volume</strong>: weekend volume across the stock's pools under $25,000.</li>
     <li><strong>Active hours</strong>: fewer than 12 hours with at least one swap between the close
       and the cutoff.</li>
-    <li><strong>Depth</strong>: pool reserves under $50,000 (live only; candles carry no historical
-      depth, so the backtest can't check it).</li>
+    <li><strong>Depth</strong> (live only): the chosen pools' combined reserves must be at least
+      $50,000 when the forecast is made. Historical reserves are not available, so the backtest
+      cannot check this gate, and it was not tuned.</li>
     <li><strong>Disagreement</strong>: the stock's pools disagree on the price by more than 2%, at
       the close or at the cutoff.</li>
     <li><strong>Staleness</strong>: the price used at the close or the cutoff is more than 3 hours
@@ -116,6 +117,31 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     frozen at the Sunday cutoff and scored on Mon 14 Dec. If it can't be frozen or scored in time,
     the demo falls back to the 5–6 Dec live dry run, then to the backtested weekend of
     20–23 Nov 2026, in that order regardless of accuracy. Every weekend is on the scorecard.
+  </p>
+
+  <h2>How closely the token tracks its stock</h2>
+  <p>What the issuer, Backed Assets, says in its own documentation:</p>
+  <ul>
+    <li>Each xStock is backed 1:1 by the underlying share, held in regulated custody
+      (<a href="https://xstocks.com/" rel="noopener">xstocks.com</a>).</li>
+    <li>Issuance and redemption through the issuer run 24/5, aligned with US market hours, while the
+      tokens trade around the clock on exchanges and DeFi venues
+      (<a href="https://docs.xstocks.fi/" rel="noopener">docs.xstocks.fi</a>).</li>
+    <li>Dividends are reinvested, net of withholding tax, through a multiplier rather than paid in
+      cash. On Solana the token balance stays the same and the multiplier sits in the token's
+      metadata (<a href="https://docs.xstocks.fi/docs/dividends-and-stock-splits" rel="noopener">dividends
+      and stock splits</a>).</li>
+  </ul>
+  <p>
+    What the issuer's pages don't say: how closely the token's price follows the share, how large a
+    premium or discount can open while the market is shut, or how arbitrage closes it. The
+    re-peg this site scores is our reading of the 24/5 schedule: once issuance and redemption
+    resume at the open, a token priced away from its share can be minted or redeemed against it.
+  </p>
+  <p>
+    This site does not measure that tracking. Without equity prices (below), g is where the token
+    traded after the open, not its distance from the stock. The forecast is scored against the
+    token, never the share.
   </p>
 
   <h2>Why no stock prices</h2>
