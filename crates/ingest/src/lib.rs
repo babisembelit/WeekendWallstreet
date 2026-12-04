@@ -16,7 +16,7 @@ mod http;
 mod num;
 pub mod raw;
 
-pub use http::{Fetched, RetryPolicy};
+pub use http::{Fetched, Recorded, RetryPolicy};
 pub use raw::{MemorySink, PgSink, RawRecord, RawSink, Source};
 
 #[derive(Debug, thiserror::Error)]

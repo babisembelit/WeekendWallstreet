@@ -48,11 +48,19 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Rebuild one weekend from stored data and print forecasts and scores.
+    /// Rebuild one weekend and print forecasts and scores: from stored data
+    /// (`--weekend`, needs DATABASE_URL), or from a recorded fixture
+    /// (`--fixture`, needs no API key and no database).
     Replay {
         /// Last session before the weekend (usually the Friday), e.g. 2026-11-27.
+        #[arg(long, required_unless_present = "fixture", conflicts_with = "fixture")]
+        weekend: Option<NaiveDate>,
+        /// Recorded CoinGecko responses for one weekend, e.g. data/replay/2026-11-20.json.
         #[arg(long)]
-        weekend: NaiveDate,
+        fixture: Option<std::path::PathBuf>,
+        /// Parameters file (from `backtest run --save-params`); default: the flags.
+        #[arg(long)]
+        params_file: Option<std::path::PathBuf>,
         #[command(flatten)]
         params: wws_jobs::backtest::ParamArgs,
     },
@@ -213,9 +221,29 @@ async fn main() -> Result<()> {
             wws_jobs::live::print_score(&s, dry_run);
             Ok(())
         }
-        Command::Replay { weekend, params } => {
-            let client = db().await?;
-            let out = wws_jobs::backtest::replay(&client, &params, weekend).await?;
+        Command::Replay {
+            weekend,
+            fixture,
+            params_file,
+            params,
+        } => {
+            let params = wws_jobs::live::load_params(&params, &params_file)?;
+            let out = match (fixture, weekend) {
+                (Some(path), _) => {
+                    let fx = wws_jobs::fixture::Fixture::load(&path)?;
+                    println!(
+                        "Replaying the weekend after {} from {} (recorded CoinGecko responses; no API key or database)\n",
+                        fx.weekend,
+                        path.display()
+                    );
+                    wws_jobs::fixture::replay_offline(&fx, &params).await?
+                }
+                (None, Some(weekend)) => {
+                    let client = db().await?;
+                    wws_jobs::backtest::replay(&client, &params, weekend).await?
+                }
+                (None, None) => unreachable!("clap requires --weekend or --fixture"),
+            };
             wws_jobs::backtest::print_replay(&out);
             Ok(())
         }

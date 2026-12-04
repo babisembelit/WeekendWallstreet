@@ -24,6 +24,25 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 > open: no free equities source allows showing its prices publicly. No equity price is
 > fetched, stored or shown (N-9); CoinGecko is the only data source.
 
+## Try it: replay a weekend (no API key, no database)
+
+Needs only Rust (`rust-toolchain.toml` picks the version):
+
+```bash
+cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json
+```
+
+This rebuilds the weekend of 20–23 Nov 2026 (a holdout weekend) for every in-scope
+stock from the CoinGecko responses recorded in `data/replay/2026-11-20.json`. It runs the
+same code path as the live jobs, with the client answering from the file instead of the
+network: forecast (T_F, T_S, ĝ), trust label, and the Monday score (T_M, g, hit).
+Trust and pricing flags still apply, so you can try other floors offline, e.g.
+`--min-volume 50000 --symbols NVDAX TSLAX` (see `wws replay --help`). Pool choice and
+the request window are fixed when the file is recorded; a request it doesn't hold is
+an error, never a live call.
+
+To run against live data instead, see *Setup* (CoinGecko paid API key and Postgres).
+
 ## How it works
 
 - **Jobs** (`wws` CLI, run by GitHub Actions) fetch CoinGecko onchain pool data, store every
@@ -150,6 +169,12 @@ cargo run -p wws-cli -- backtest run --period holdout
 
 # 4. One weekend, from stored data (pass the last session before the weekend).
 cargo run -p wws-cli -- replay --weekend 2026-11-20
+
+# 5. Or from a recorded file: no key, no database (see "Try it" above).
+cargo run -p wws-cli -- replay --fixture data/replay/2026-11-20.json
+
+# Record a weekend's file (live calls; reads pools from Postgres, writes nothing to it).
+cargo run -p wws-cli -- backtest record-fixture --weekend 2026-11-20 --out data/replay/2026-11-20.json
 ```
 
 `backtest run` writes a JSON report to `reports/backtest/` (git-ignored); `--write`
@@ -158,8 +183,9 @@ parameters file isn't committed, or if a holdout report already exists (unless
 `--rerun-reason` is given, and the earlier result stays published).
 
 The golden test (`crates/cli/tests/replay_golden.rs`) runs one recorded weekend of
-CoinGecko pool candles (NVDAx and SPYx, 20–23 Nov 2026) through a mock server. Its
-forecasts, labels and T_M scores must match the stored snapshot exactly. If the method
+CoinGecko pool candles (NVDAx and SPYx, 20–23 Nov 2026) through a mock server, and
+again through the offline client `replay --fixture` uses. Both must match each other and
+the stored snapshot exactly. If the method
 changes on purpose, re-record with `wws backtest record-fixture --weekend <date>
 --symbols ...` and review the diff with `cargo insta review`.
 

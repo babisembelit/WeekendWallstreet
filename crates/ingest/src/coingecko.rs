@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde_json::Value;
 
-use crate::http::{Fetcher, RetryPolicy};
+use crate::http::{Fetcher, Recorded, RetryPolicy};
 use crate::num::decimal;
 use crate::raw::{RawSink, Source};
 use crate::{Error, Result};
@@ -82,6 +82,14 @@ impl CoinGecko {
                 retry,
             )?,
         })
+    }
+
+    /// A client that answers only from `recorded` responses (paths relative
+    /// to [`BASE_URL`]): no network and no API key. For offline replays.
+    pub fn offline(recorded: Vec<Recorded>) -> Self {
+        Self {
+            f: Fetcher::recorded(Source::CoinGecko, BASE_URL, recorded),
+        }
     }
 
     /// One page of hourly candles ending before `before` (newest first from the

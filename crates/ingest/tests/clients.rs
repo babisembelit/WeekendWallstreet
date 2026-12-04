@@ -8,7 +8,7 @@ use serde_json::json;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use wws_ingest::coingecko::CoinGecko;
-use wws_ingest::{Error, MemorySink, RetryPolicy, Source};
+use wws_ingest::{Error, MemorySink, Recorded, RetryPolicy, Source};
 
 const POOL: &str = "Pool111";
 const MINT: &str = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
@@ -215,4 +215,48 @@ async fn pacer_spaces_every_call() {
 #[test]
 fn empty_key_is_rejected() {
     assert!(matches!(CoinGecko::new(" "), Err(Error::Config(_))));
+}
+
+#[tokio::test]
+async fn offline_serves_recorded_responses_and_refuses_anything_else() {
+    let pool = "P1";
+    let body = json!({"data": {"attributes": {"ohlcv_list": [
+        [1_763_600_400, 10, 11, 9, 10.5, 1000],
+    ]}}});
+    // Recorded params in a different order from the request: still a match.
+    let cg = CoinGecko::offline(vec![Recorded {
+        path: format!("/onchain/networks/solana/pools/{pool}/ohlcv/hour"),
+        params: vec![
+            ("token".into(), "MINT".into()),
+            ("currency".into(), "usd".into()),
+            ("limit".into(), "1000".into()),
+            ("aggregate".into(), "1".into()),
+        ],
+        status: 200,
+        body: body.to_string(),
+    }]);
+    let sink = MemorySink::default();
+
+    let got = cg
+        .pool_ohlcv_hour(&sink, pool, "MINT", None, 1000)
+        .await
+        .unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].close, dec!(10.5));
+    // Stored like a live response, under the real host, with no key.
+    let rec = sink.records();
+    assert_eq!(rec.len(), 1);
+    assert_eq!(rec[0].source, Source::CoinGecko);
+    assert!(rec[0].url.starts_with(wws_ingest::coingecko::BASE_URL));
+
+    // A different token was never recorded: an error, nothing stored.
+    let err = cg
+        .pool_ohlcv_hour(&sink, pool, "OTHER", None, 1000)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, Error::Config(ref m) if m.contains("no recorded")),
+        "{err}"
+    );
+    assert_eq!(sink.records().len(), 1);
 }

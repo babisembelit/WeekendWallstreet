@@ -1,5 +1,6 @@
-//! Recorded API responses for one weekend, so the golden replay test runs
-//! offline against a mock server and must reproduce the same numbers forever.
+//! Recorded API responses for one weekend. The golden replay test runs them
+//! through a mock server, and `wws replay --fixture` runs them with no API key
+//! and no database, so anyone can reproduce a weekend from a fresh clone.
 
 use std::path::Path;
 
@@ -10,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use wws_core::weekend::WeekendWindow;
 use wws_db::market::PoolRef;
 use wws_ingest::coingecko::CoinGecko;
-use wws_ingest::{MemorySink, RawRecord};
+use wws_ingest::{MemorySink, RawRecord, Recorded};
 
+use crate::backtest::{window_for, ParamArgs};
 use crate::data::{self, Span};
 use crate::engine::{self, Outcome, Params};
 
@@ -154,8 +156,61 @@ pub async fn record(
     Ok(fx.responses.len())
 }
 
-/// Runs the engine for the fixture's weekend through clients pointed at a
-/// server that serves the fixture's responses.
+impl Fixture {
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("reading fixture {}", path.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("parsing fixture {}", path.display()))
+    }
+
+    /// The responses, for [`CoinGecko::offline`].
+    pub fn recorded(&self) -> Result<Vec<Recorded>> {
+        self.responses
+            .iter()
+            .map(|r| {
+                if r.source != wws_ingest::Source::CoinGecko.as_str() {
+                    anyhow::bail!("fixtures hold CoinGecko responses only (N-9)");
+                }
+                let params = r
+                    .params
+                    .iter()
+                    .map(|(k, v)| match v.as_str() {
+                        Some(v) => Ok((k.clone(), v.to_string())),
+                        None => anyhow::bail!("fixture param {k} is not a string"),
+                    })
+                    .collect::<Result<_>>()?;
+                Ok(Recorded {
+                    path: r.path.clone(),
+                    params,
+                    status: r.status,
+                    body: serde_json::to_string(&r.body)?,
+                })
+            })
+            .collect()
+    }
+}
+
+/// `wws replay --fixture <file>`: the fixture's weekend from its recorded
+/// CoinGecko responses, with no network, API key or database. `--symbols`
+/// narrows the fixture's stocks; trust gates and pricing flags apply as usual.
+/// Pool choice and the request window are fixed when the fixture is recorded.
+pub async fn replay_offline(fx: &Fixture, a: &ParamArgs) -> Result<Vec<Outcome>> {
+    let p = a.to_params()?;
+    let w = window_for(fx.weekend, p.cutoff)?;
+    let wanted: std::collections::BTreeSet<String> =
+        a.symbols.iter().map(|s| s.to_uppercase()).collect();
+    let mut fx = fx.clone();
+    fx.pools
+        .retain(|p| wanted.is_empty() || wanted.contains(&p.symbol.to_uppercase()));
+    if fx.pools.is_empty() {
+        anyhow::bail!("no stocks in the fixture match --symbols");
+    }
+    let cg = CoinGecko::offline(fx.recorded()?);
+    replay(&fx, &w, &p, &cg).await
+}
+
+/// Runs the engine for the fixture's weekend through a client that serves
+/// the fixture's responses (a mock server, or [`CoinGecko::offline`]).
 pub async fn replay(
     fx: &Fixture,
     w: &WeekendWindow,

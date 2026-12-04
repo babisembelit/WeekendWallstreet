@@ -44,5 +44,16 @@ async fn replay_matches_snapshot() {
     let outcomes = fixture::replay(&fx, &w, &p, &cg).await.unwrap();
 
     assert!(!outcomes.is_empty());
+
+    // `wws replay --fixture` (no server, no key) must give the same numbers.
+    let offline = fixture::replay(&fx, &w, &p, &CoinGecko::offline(fx.recorded().unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(&offline).unwrap(),
+        serde_json::to_value(&outcomes).unwrap(),
+        "offline replay differs from the mock-server replay"
+    );
+
     insta::assert_json_snapshot!(outcomes);
 }

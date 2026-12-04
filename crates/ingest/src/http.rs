@@ -1,5 +1,6 @@
 //! Rate-limited GET with retries; stores the final response before returning it.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -36,6 +37,29 @@ pub struct Fetched {
     pub body: String,
 }
 
+/// One recorded response: request path (no host) and query, as sent.
+#[derive(Debug, Clone)]
+pub struct Recorded {
+    pub path: String,
+    pub params: Vec<(String, String)>,
+    pub status: u16,
+    pub body: String,
+}
+
+type RecordedKey = (String, Vec<(String, String)>);
+
+fn recorded_key(path: &str, params: impl IntoIterator<Item = (String, String)>) -> RecordedKey {
+    let mut params: Vec<_> = params.into_iter().collect();
+    params.sort();
+    (path.to_string(), params)
+}
+
+/// Where responses come from: the network, or responses recorded earlier.
+enum Backend {
+    Http(reqwest::Client),
+    Recorded(HashMap<RecordedKey, (u16, String)>),
+}
+
 /// Spaces calls at least `interval` apart. Every attempt takes a slot.
 struct Pacer {
     interval: Duration,
@@ -56,7 +80,7 @@ impl Pacer {
 }
 
 pub(crate) struct Fetcher {
-    http: reqwest::Client,
+    backend: Backend,
     base_url: String,
     source: Source,
     pacer: Pacer,
@@ -88,7 +112,7 @@ impl Fetcher {
             .build()
             .map_err(|e| Error::Config(e.to_string()))?;
         Ok(Self {
-            http,
+            backend: Backend::Http(http),
             base_url: base_url.trim_end_matches('/').to_string(),
             source,
             pacer: Pacer {
@@ -97,6 +121,30 @@ impl Fetcher {
             },
             retry,
         })
+    }
+
+    /// Serves only `recorded` responses: no network, no key, no pacing. A
+    /// request that wasn't recorded is an error, so a replay can't quietly
+    /// differ from the run it reproduces.
+    pub(crate) fn recorded(source: Source, base_url: &str, recorded: Vec<Recorded>) -> Self {
+        let map = recorded
+            .into_iter()
+            .map(|r| (recorded_key(&r.path, r.params), (r.status, r.body)))
+            .collect();
+        Self {
+            backend: Backend::Recorded(map),
+            base_url: base_url.trim_end_matches('/').to_string(),
+            source,
+            pacer: Pacer {
+                interval: Duration::ZERO,
+                next: Mutex::new(None),
+            },
+            retry: RetryPolicy {
+                max_tries: 1,
+                base_backoff: Duration::ZERO,
+                max_backoff: Duration::ZERO,
+            },
+        }
     }
 
     pub(crate) async fn get<S: RawSink>(
@@ -118,10 +166,27 @@ impl Fetcher {
                 .collect(),
         );
 
+        let http = match &self.backend {
+            Backend::Http(http) => http,
+            Backend::Recorded(map) => {
+                let key =
+                    recorded_key(path, params.iter().map(|(k, v)| (k.to_string(), v.clone())));
+                let Some((status, body)) = map.get(&key).cloned() else {
+                    return Err(Error::Config(format!(
+                        "no recorded {} response for {path} ({}); the fixture was \
+                         recorded with different parameters",
+                        self.source,
+                        url.query().unwrap_or("")
+                    )));
+                };
+                return self.finish(sink, &url, params_json, status, body).await;
+            }
+        };
+
         let mut last_err = String::new();
         for attempt in 1..=self.retry.max_tries {
             self.pacer.wait().await;
-            let resp = match self.http.get(url.clone()).send().await {
+            let resp = match http.get(url.clone()).send().await {
                 Ok(r) => r,
                 Err(e) => {
                     last_err = without_url(e);
@@ -156,30 +221,41 @@ impl Fetcher {
                     continue;
                 }
             };
-            // Stored before anything looks inside it.
-            let raw_id = sink
-                .save(&RawRecord {
-                    source: self.source,
-                    url: url.to_string(),
-                    params: params_json.clone(),
-                    status,
-                    body: body.clone(),
-                })
-                .await?;
-            if !(200..300).contains(&status) {
-                return Err(Error::Status {
-                    api: self.source,
-                    status,
-                    raw_id,
-                });
-            }
-            return Ok(Fetched { raw_id, body });
+            return self.finish(sink, &url, params_json, status, body).await;
         }
         Err(Error::Transport {
             api: self.source,
             tries: self.retry.max_tries,
             message: last_err,
         })
+    }
+
+    /// Stores the final response before anything looks inside it.
+    async fn finish<S: RawSink>(
+        &self,
+        sink: &S,
+        url: &reqwest::Url,
+        params: serde_json::Value,
+        status: u16,
+        body: String,
+    ) -> Result<Fetched> {
+        let raw_id = sink
+            .save(&RawRecord {
+                source: self.source,
+                url: url.to_string(),
+                params,
+                status,
+                body: body.clone(),
+            })
+            .await?;
+        if !(200..300).contains(&status) {
+            return Err(Error::Status {
+                api: self.source,
+                status,
+                raw_id,
+            });
+        }
+        Ok(Fetched { raw_id, body })
     }
 
     fn backoff(&self, attempt: u32, retry_after: Option<Duration>) -> Duration {

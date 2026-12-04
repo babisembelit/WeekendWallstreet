@@ -43,7 +43,8 @@ pub struct ForecastOptions {
     pub dry_run: bool,
 }
 
-fn load_params(flags: &ParamArgs, file: &Option<PathBuf>) -> Result<ParamArgs> {
+/// Parameters from `file` if given (keeping `--symbols` from the flags), else the flags.
+pub fn load_params(flags: &ParamArgs, file: &Option<PathBuf>) -> Result<ParamArgs> {
     let Some(path) = file else {
         return Ok(flags.clone());
     };
