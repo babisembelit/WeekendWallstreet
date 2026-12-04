@@ -31,7 +31,7 @@
   <dl class="times">
     <div><dt>Friday close (T_F)</dt><dd>{{ crate::fmt::et(w.friday_close_at) }}</dd></div>
     <div><dt>Sunday cutoff (T_S)</dt><dd>{{ crate::fmt::et(w.cutoff_at) }}</dd></div>
-    <div><dt>Scored at (T_M)</dt><dd>{{ crate::fmt::oet(w.t_m_at) }}</dd></div>
+    <div><dt>{% if scored %}Scored at (T_M){% else %}To be scored at (T_M){% endif %}</dt><dd>{{ crate::fmt::oet(w.t_m_at) }}</dd></div>
     {% if w.published_at.is_some() %}
     <div><dt>Frozen</dt><dd>{{ crate::fmt::oet(w.published_at) }}</dd></div>
     {% endif %}
