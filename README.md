@@ -209,13 +209,17 @@ afterwards, because that would turn the holdout into tuning data.
 cargo run -p wws-cli -- backtest fetch                 # all 107 in-scope stocks
 cargo run -p wws-cli -- backtest fetch --symbols NVDAX SPYX
 
-# 2. Tuning period (to 26 Jun 2026): try parameters. Every Q-10 to Q-12 and Q-24
-#    choice and trust floor is a flag (see --help).
-cargo run -p wws-cli -- backtest run --period tuning --price vwap:3 --pools median
+# 2. Tuning period (to 26 Jun 2026). With no flags, this runs the committed parameters
+#    (the flag defaults equal params/backtest.json). Every Q-10 to Q-12 and Q-24 choice
+#    and trust floor is a flag (see --help); `sweep` compares many variants in one table.
+cargo run -p wws-cli -- backtest run --period tuning
+cargo run -p wws-cli -- backtest run --period tuning --pools median   # one variant to compare
+cargo run -p wws-cli -- backtest sweep                                # many variants
 cargo run -p wws-cli -- backtest run --period tuning --save-params params/backtest.json
 
 # 3. Commit params/backtest.json, then run the holdout (1 Jul – 27 Nov 2026) once.
-#    It reads only the committed file and records its commit in the report.
+#    It reads only the committed file and records its commit in the report. It has
+#    already run (4 Dec 2026, params 146e96f); a rerun needs --rerun-reason.
 cargo run -p wws-cli -- backtest run --period holdout
 
 # 4. One weekend, from stored data (pass the last session before the weekend).
