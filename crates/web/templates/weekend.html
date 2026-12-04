@@ -41,21 +41,24 @@
 {% if scored %}
 <section class="tiles" aria-label="Summary">
   <div class="tile">
-    <p class="k">Skill vs naive, Signal</p>
-    <p class="v">{{ crate::fmt::skill(signal.skill()) }}</p>
-    <p class="s">{{ signal.scored }} scored · all stocks {{ crate::fmt::skill(all.skill()) }}</p>
+    <p class="k">Skill vs naive guess</p>
+    <p class="v">{{ crate::fmt::skill(all.skill()) }}</p>
+    <p class="s">all {{ all.scored }} scored · Signal {{ crate::fmt::skill(signal.skill()) }} · Noise {{ crate::fmt::skill(noise.skill()) }}</p>
   </div>
   <div class="tile">
-    <p class="k">Direction right, Signal</p>
-    <p class="v">{{ crate::fmt::rate(signal.direction_accuracy()) }}</p>
-    <p class="s">{{ signal.hits }} of {{ signal.with_direction }} · all {{ crate::fmt::rate(all.direction_accuracy()) }}</p>
+    <p class="k">Direction right</p>
+    <p class="v">{{ crate::fmt::rate(all.direction_accuracy()) }}</p>
+    <p class="s">{{ all.hits }} of {{ all.with_direction }} · Signal {{ crate::fmt::rate(signal.direction_accuracy()) }} · Noise {{ crate::fmt::rate(noise.direction_accuracy()) }}</p>
   </div>
   <div class="tile">
-    <p class="k">Mean error, Signal</p>
-    <p class="v">{{ crate::fmt::rate(signal.mean_abs_error()) }}</p>
-    <p class="s">naive guess {{ crate::fmt::rate(signal.mean_naive_abs_error()) }}</p>
+    <p class="k">Mean error</p>
+    <p class="v">{{ crate::fmt::rate(all.mean_abs_error()) }}</p>
+    <p class="s">naive guess {{ crate::fmt::rate(all.mean_naive_abs_error()) }}</p>
   </div>
 </section>
+{% if self.label_helped() == Some(false) %}
+<p class="verdict">This weekend the trust label did not pick out better forecasts: Noise stocks scored at least as well as Signal stocks.</p>
+{% endif %}
 
 {% if let Some(svg) = chart_svg %}
 <figure class="chart-box">
@@ -115,7 +118,7 @@
           {% match r.hit %}
           {% when Some(true) %}<span class="hit yes">right</span>
           {% when Some(false) %}<span class="hit no">wrong</span>
-          {% when None %}{% if r.is_scored() %}<span class="hit none" title="|g| under 0.1%: no direction">flat</span>{% else %}<span class="hit none" title="No trade in the T_M candle; left unscored">unscored</span>{% endif %}
+          {% when None %}{% if r.is_scored() %}<span class="hit none" title="|g| under 0.25%: no direction">flat</span>{% else %}<span class="hit none" title="No trade in the T_M candle; left unscored">unscored</span>{% endif %}
           {% endmatch %}
         </td>
         {% endif %}

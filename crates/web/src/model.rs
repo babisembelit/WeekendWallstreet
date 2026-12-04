@@ -81,6 +81,16 @@ impl Weekend {
     pub fn signal_summary(&self) -> Summary {
         Summary::of(self.rows.iter().filter(|r| r.label == "signal"))
     }
+
+    pub fn noise_summary(&self) -> Summary {
+        Summary::of(self.rows.iter().filter(|r| r.label == "noise"))
+    }
+}
+
+/// Did the trust label pick out better forecasts? Some(false) when Signal's
+/// skill is no better than Noise's; None when either can't be computed.
+pub fn label_helped(signal: &Summary, noise: &Summary) -> Option<bool> {
+    Some(signal.skill()? > noise.skill()?)
 }
 
 /// Aggregate of scored rows. Skill = 1 − Σ|ĝ − g| / Σ|g| against the naive g = 0.
@@ -164,8 +174,9 @@ pub struct PeriodCard {
     pub period: String,
     pub all: Summary,
     pub signal: Summary,
+    pub noise: Summary,
     pub weekends: Vec<WeekendLine>,
-    /// Signal rows only, per stock, best skill first.
+    /// Every stock's scored rows, best skill first.
     pub stocks: Vec<StockLine>,
 }
 
@@ -181,8 +192,13 @@ pub struct WeekendLine {
 pub struct StockLine {
     pub symbol: String,
     pub name: String,
-    pub signal: Summary,
+    pub all: Summary,
+    /// Weekends the stock was labelled Signal.
+    pub signal_weekends: usize,
 }
+
+/// Stocks scored on fewer weekends are listed after the ranked ones.
+pub const MIN_WEEKENDS_TO_RANK: usize = 5;
 
 /// Display order on the scorecard (P-2, TDD "Backtest and replay" rule 5).
 const PERIOD_ORDER: [Period; 3] = [Period::Live, Period::Holdout, Period::Tuning];
@@ -202,6 +218,7 @@ impl Scorecard {
                 ws.sort_by_key(|w| std::cmp::Reverse(w.friday_date));
                 let mut all = Summary::default();
                 let mut signal = Summary::default();
+                let mut noise = Summary::default();
                 let mut stocks: std::collections::BTreeMap<&str, StockLine> = Default::default();
                 let lines = ws
                     .iter()
@@ -209,16 +226,16 @@ impl Scorecard {
                         let (a, s) = (w.summary(), w.signal_summary());
                         all.merge(&a);
                         signal.merge(&s);
-                        for r in w.rows.iter().filter(|r| r.label == "signal") {
-                            stocks
-                                .entry(&r.symbol)
-                                .or_insert_with(|| StockLine {
-                                    symbol: r.symbol.clone(),
-                                    name: r.name.clone(),
-                                    signal: Summary::default(),
-                                })
-                                .signal
-                                .add(r);
+                        noise.merge(&w.noise_summary());
+                        for r in &w.rows {
+                            let line = stocks.entry(&r.symbol).or_insert_with(|| StockLine {
+                                symbol: r.symbol.clone(),
+                                name: r.name.clone(),
+                                all: Summary::default(),
+                                signal_weekends: 0,
+                            });
+                            line.all.add(r);
+                            line.signal_weekends += usize::from(r.label == "signal");
                         }
                         WeekendLine {
                             friday_date: w.friday_date,
@@ -229,14 +246,21 @@ impl Scorecard {
                     })
                     .collect();
                 let mut stocks: Vec<StockLine> = stocks.into_values().collect();
+                // A stock scored on one or two weekends can show 100%: rank
+                // those with enough weekends first, the rest after.
                 stocks.sort_by(|a, b| {
-                    let key = |s: &StockLine| s.signal.skill().unwrap_or(f64::NEG_INFINITY);
-                    key(b).total_cmp(&key(a)).then(a.symbol.cmp(&b.symbol))
+                    let enough = |s: &StockLine| s.all.scored >= MIN_WEEKENDS_TO_RANK;
+                    let key = |s: &StockLine| s.all.skill().unwrap_or(f64::NEG_INFINITY);
+                    enough(b)
+                        .cmp(&enough(a))
+                        .then(key(b).total_cmp(&key(a)))
+                        .then(a.symbol.cmp(&b.symbol))
                 });
                 Some(PeriodCard {
                     period: p.as_str().to_string(),
                     all,
                     signal,
+                    noise,
                     weekends: lines,
                     stocks,
                 })
@@ -292,6 +316,15 @@ mod tests {
         assert!((skill - (1.0 - 0.0695 / 0.0505)).abs() < 1e-12);
         assert_eq!(s.direction_accuracy(), Some(0.5));
         assert_eq!(Summary::default().skill(), None);
+    }
+
+    #[test]
+    fn label_check() {
+        let sig = Summary::of([row("signal", 0.02, Some(0.04))].iter()); // skill 0.5
+        let noi = Summary::of([row("noise", 0.03, Some(0.04))].iter()); // skill 0.75
+        assert_eq!(label_helped(&sig, &noi), Some(false));
+        assert_eq!(label_helped(&noi, &sig), Some(true));
+        assert_eq!(label_helped(&sig, &Summary::default()), None);
     }
 
     #[test]

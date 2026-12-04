@@ -34,6 +34,7 @@ pub struct WeekendPage {
     pub rows: Vec<Row>,
     pub all: Summary,
     pub signal: Summary,
+    pub noise: Summary,
     pub chart_svg: Option<String>,
     pub others: Vec<WeekendLink>,
 }
@@ -56,11 +57,16 @@ impl WeekendPage {
             nav: "weekend",
             all: w.summary(),
             signal: w.signal_summary(),
+            noise: w.noise_summary(),
             rows,
             chart_svg,
             others,
             w,
         }
+    }
+
+    pub fn label_helped(&self) -> Option<bool> {
+        crate::model::label_helped(&self.signal, &self.noise)
     }
 
     pub fn period(&self) -> &'static str {

@@ -6,9 +6,9 @@
   <h1>How the forecast is made and scored</h1>
 
   <p class="callout">
-    Parameters marked <em>proposal</em> are still being chosen on the tuning period. Once the
-    holdout has run they are fixed, and any later change is listed on this page with its reason,
-    next to the earlier result.
+    Every parameter below was chosen on the tuning period only, then committed before the holdout
+    ran once (<code>params/backtest.json</code>). Live weekends use the same values. Any later
+    change will be listed on this page with its reason, next to the earlier result.
   </p>
 
   <h2>The idea</h2>
@@ -25,7 +25,7 @@
       Friday is a holiday) to the next open (9:30 am ET; Tuesday after a Monday holiday).</li>
     <li>Built in New York time and stored in UTC. The market calendar covers 2025–2027 from NYSE's
       published schedule.</li>
-    <li><strong>Cutoff</strong> (proposal): Sunday 8 pm ET. The forecast is frozen then and never
+    <li><strong>Cutoff</strong>: Sunday 8 pm ET. The forecast is frozen then and never
       edited; the database rejects any change to a published live forecast, or one published after
       the open it predicts.</li>
   </ul>
@@ -33,18 +33,18 @@
   <h2>Prices</h2>
   <p>
     Every price is the token's own price from CoinGecko onchain data (GeckoTerminal pools on
-    Solana). <strong>Token price at an instant</strong> (proposal): the close of the latest hourly
-    candle that ended at or before that instant, volume-weighted across the stock's pools. A pool
-    with no candle in the last 6 hours gives no price, and no candle that ends after the instant is
-    ever used.
+    Solana), from up to 3 of the stock's pools, weighted by their volume. No candle that ends after
+    the instant is ever used.
   </p>
   <ul>
-    <li><strong>T_F</strong>: token price at Friday's close.</li>
-    <li><strong>T_S</strong>: token price at the Sunday cutoff.</li>
-    <li><strong>T_M</strong> (proposal): token price at 11:00 am ET on the next session, the close of
-      the 10:00–11:00 am ET candle, the first full hourly candle after the open. Only a candle that
-      starts after the open counts. If it has no trade, the stock stays unscored; it is never
-      filled in.</li>
+    <li><strong>T_F</strong> and <strong>T_S</strong>, the token price at Friday's close and at the
+      Sunday cutoff: a 3-hour volume-weighted average of the typical price, (high + low + close) / 3,
+      over the hourly candles that end in the 3 hours up to that instant. This smooths single
+      trades in thin pools. A pool whose last candle is more than 6 hours old gives no price.</li>
+    <li><strong>T_M</strong>, where the token re-pegged: the close of the 10:00–11:00 am ET candle on
+      the next session, the first full hourly candle after the 9:30 open. Only a candle that starts
+      after the open counts, so no weekend trade can stand in for it. If no pool traded in that
+      hour, the stock stays unscored; it is never filled in.</li>
   </ul>
 
   <h3>Where each price comes from</h3>
@@ -65,31 +65,46 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
   <ul>
     <li>The naive guess is g = 0: the token goes back to its Friday price. Its error is |g|. Skill
       above 0 beats it.</li>
-    <li>A direction hit is when ĝ and g have the same sign. When |g| is under 0.1% there is no
-      direction (proposal); the stock still counts for error and skill.</li>
+    <li>A direction hit is when ĝ and g have the same sign. When |g| is under 0.25% there is no
+      direction; the stock still counts for error and skill.</li>
   </ul>
 
   <h2>Trust gates</h2>
   <p>
     A stock is labelled <span class="label noise">noise</span> if any gate fails, and
-    <span class="label signal">signal</span> if all pass. Headline numbers are for Signal stocks,
-    with all stocks shown next to them.
+    <span class="label signal">signal</span> if all pass.
   </p>
   <ul>
-    <li><strong>Volume</strong>: weekend volume across the stock's pools is under a floor.</li>
-    <li><strong>Active hours</strong>: too few hours with at least one swap between close and cutoff.</li>
-    <li><strong>Depth</strong>: pool reserves under a floor (live only; candles carry no historical depth).</li>
-    <li><strong>Disagreement</strong>: the stock's pools disagree on the price by more than a ceiling.</li>
-    <li><strong>Staleness</strong>: the price used at the close or the cutoff is too old.</li>
+    <li><strong>Volume</strong>: weekend volume across the stock's pools under $25,000.</li>
+    <li><strong>Active hours</strong>: fewer than 12 hours with at least one swap between the close
+      and the cutoff.</li>
+    <li><strong>Depth</strong>: pool reserves under $50,000 (live only; candles carry no historical
+      depth, so the backtest can't check it).</li>
+    <li><strong>Disagreement</strong>: the stock's pools disagree on the price by more than 2%, at
+      the close or at the cutoff.</li>
+    <li><strong>Staleness</strong>: the price used at the close or the cutoff is more than 3 hours
+      old.</li>
+    <li><strong>Max move</strong>: the forecast move |ĝ| is above 50%. A predicted move that large is
+      a broken candle, not a real move: on the tuning period the largest real Monday move was 16%,
+      and the only three forecasts above 50% were bad data. It fired once in the holdout.</li>
   </ul>
-  <p>Floors are set on the tuning period and published here once fixed.</p>
+  <p>
+    <strong>What the label did on the holdout:</strong> it did not pick out better forecasts. Noise
+    stocks scored at least as well as Signal stocks there, so the site leads with all stocks and
+    shows Signal and Noise next to each other. The <a href="/scorecard">scorecard</a> has the
+    figures.
+  </p>
 
   <h2>Tuning and holdout</h2>
   <ul>
-    <li><strong>Tuning period</strong>, 27 Jun 2025 – 26 Jun 2026: the only weekends used to choose
-      floors and the proposals above. Results from it are labelled "in sample".</li>
-    <li><strong>Holdout</strong>, 1 Jul – 27 Nov 2026: run once with committed parameters. Headline
-      results come from here and from live weekends.</li>
+    <li><strong>Tuning period</strong>, 11 Jul 2025 – 26 Jun 2026, 51 weekends: the only weekends used
+      to choose the parameters above. Results from it are in sample and labelled so.</li>
+    <li><strong>Holdout</strong>, 2 Jul – 27 Nov 2026, 22 weekends: run once with the committed
+      parameters. Headline results come from here and from live weekends.</li>
+    <li><strong>Excluded</strong> from every period: the weekend of 27 Jun 2025, because xStocks began
+      trading on Solana on Mon 30 Jun 2025 and there was no Friday token price; and the weekend of
+      3 Jul 2025, launch week, when the arbitrage that re-pegs tokens wasn't working yet, so there
+      was no re-peg to forecast.</li>
     <li><strong>Live</strong>, from December 2026: frozen every Sunday, scored every Monday.</li>
     <li>Backtest forecasts are labelled "backtested": they were computed afterwards, not frozen
       before the open.</li>
@@ -112,10 +127,11 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
 
   <h2>A note on 20–23 Nov 2026</h2>
   <p>
-    That week was very volatile. NVDAx's token rose 33.7% from Friday's close to 11:00 am Monday.
+    That week was very volatile. NVDAx's token rose 29.5% from Friday's close to 11:00 am Monday.
     That is a real move in the token, not a data error: it tracked its stock through a sharp Friday
-    sell-off and a Monday rebound. Over the weekend on Solana it had already risen 6.9%, so the
-    forecast called the direction but well under the size.
+    sell-off and a Monday rebound. Over the weekend on Solana it had risen 3.8%, so the forecast
+    called the direction but well under the size, and its pools disagreed on the price, so it was
+    labelled Noise.
   </p>
 
   <h2>Check it yourself</h2>
