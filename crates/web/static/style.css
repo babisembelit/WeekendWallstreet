@@ -84,6 +84,8 @@ h3 { font-size: 1rem; margin: 0 0 .5rem; }
 .times div { min-width: 0; }
 .times dt { font-size: .8rem; color: var(--muted); }
 .times dd { margin: 0; font-size: .95rem; }
+.anchor { margin: .75rem 0 0; font-size: .85rem; color: var(--muted); }
+.anchor code { font-family: var(--mono); color: var(--ink); }
 
 .banner { padding: .75rem 1rem; border-radius: var(--radius); margin: 0 0 1.5rem; }
 .banner.sample { background: var(--sample-bg); border: 1px solid var(--line-strong); }

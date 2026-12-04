@@ -42,6 +42,14 @@
     <div><dt>Frozen</dt><dd>{{ crate::fmt::oet(w.published_at) }}</dd></div>
     {% endif %}
   </dl>
+  {% if let Some(a) = w.anchor %}
+  <p class="anchor">
+    Fingerprint <code title="{{ a.scheme }} sha256:{{ a.hash }}">sha256 {{ a.short_hash() }}…</code>
+    · written on {{ a.network() }} {{ crate::fmt::et(a.anchored_at) }}
+    · <a href="{{ a.explorer_url() }}" rel="noopener">transaction</a>
+    · <a href="/methodology#verify">how to verify</a>
+  </p>
+  {% endif %}
 </section>
 
 {% if scored %}

@@ -168,6 +168,22 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     labelled Noise.
   </p>
 
+  <h2 id="verify">Verify a forecast</h2>
+  <p>
+    After each live Sunday Forecast is frozen, a SHA-256 fingerprint of it is written to Solana as
+    a memo. The weekend page links the transaction. It is on <strong>Solana devnet</strong>, a free
+    public network that keeps the record, not on mainnet. Backtested weekends have no fingerprint.
+  </p>
+  <p>
+    The hash is SHA-256 over <code>wws-forecast-v1\nweekend=&lt;friday_date&gt;\ncutoff_at=&lt;cutoff_at&gt;\n</code>,
+    followed by one line per live forecast, sorted by symbol (byte order):
+    <code>&lt;symbol&gt;,&lt;label&gt;,&lt;exact.t_f&gt;,&lt;exact.t_s&gt;,&lt;exact.implied_gap&gt;\n</code>.
+    Every field is in <code>/api/weekends/&lt;friday_date&gt;</code>; <code>cutoff_at</code> is UTC,
+    as <code>2026-12-07T01:00:00Z</code>. Compare the result with the memo
+    <code>Weekend Wall Street forecast &lt;friday_date&gt; wws-forecast-v1 sha256:&lt;hash&gt;</code>
+    in the linked transaction. <code>wws anchor --weekend &lt;friday_date&gt;</code> runs the same check.
+  </p>
+
   <h2>Check it yourself</h2>
   <p>
     Every API response behind a forecast or a score is stored, append-only. Any past weekend can be

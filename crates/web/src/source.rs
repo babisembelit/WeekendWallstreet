@@ -28,7 +28,7 @@ mod pg {
     use chrono::{DateTime, NaiveDate, Utc};
     use tokio_postgres::{types::Type, Client};
 
-    use crate::model::{Exact, Row, Weekend};
+    use crate::model::{Anchor, Exact, Row, Weekend};
     use crate::pages::WeekendLink;
 
     /// Per weekend, the forecasts shown: live if there are any, else backtest.
@@ -108,12 +108,14 @@ mod pg {
                     end,
                     r.t_m::float8, r.actual_gap::float8, r.hit,
                     r.abs_error::float8, r.naive_abs_error::float8,
-                    f.t_f::text, f.t_s::text, f.implied_gap::text
+                    f.t_f::text, f.t_s::text, f.implied_gap::text,
+                    a.scheme, a.hash, a.memo, a.cluster, a.signature, {anchored}
              from pick p
              join weekends w on w.id = p.weekend_id
              join forecasts f on f.weekend_id = p.weekend_id and f.kind = p.kind
              join stocks s on s.id = f.stock_id
              left join results r on r.forecast_id = f.id
+             left join forecast_anchors a on a.weekend_id = p.weekend_id and p.kind = 'live'
              where {filter}
              order by w.friday_date desc, s.symbol",
             close = iso("w.friday_close_at"),
@@ -121,6 +123,7 @@ mod pg {
             open = iso("w.monday_open_at"),
             tm = iso("w.t_m_at"),
             published = iso("f.published_at"),
+            anchored = iso("a.anchored_at"),
         );
         let rows = client
             .query_typed(&sql, &[(&param, Type::TEXT)])
@@ -140,6 +143,31 @@ mod pg {
                     monday_open_at: ts(r.get(4))?,
                     t_m_at: r.get::<_, Option<String>>(5).map(ts).transpose()?,
                     published_at: r.get::<_, Option<String>>(6).map(ts).transpose()?,
+                    anchor: match (
+                        text(r, 23),
+                        text(r, 24),
+                        text(r, 25),
+                        text(r, 26),
+                        text(r, 27),
+                        text(r, 28),
+                    ) {
+                        (
+                            Some(scheme),
+                            Some(hash),
+                            Some(memo),
+                            Some(cluster),
+                            Some(signature),
+                            Some(at),
+                        ) => Some(Anchor {
+                            scheme,
+                            hash,
+                            memo,
+                            cluster,
+                            signature,
+                            anchored_at: ts(at)?,
+                        }),
+                        _ => None,
+                    },
                     rows: Vec::new(),
                 });
             }

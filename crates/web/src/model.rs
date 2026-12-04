@@ -25,7 +25,52 @@ pub struct Weekend {
     pub t_m_at: Option<DateTime<Utc>>,
     /// When the live forecast was frozen; None for backtests.
     pub published_at: Option<DateTime<Utc>>,
+    /// The forecast's fingerprint, written on Solana after the freeze. Live
+    /// weekends only; None until anchored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
     pub rows: Vec<Row>,
+}
+
+/// One row of `forecast_anchors`: the SHA-256 of a live forecast, sent as a
+/// memo in a Solana transaction. See the methodology page for the recipe.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Anchor {
+    /// Recipe version, e.g. `wws-forecast-v1`.
+    pub scheme: String,
+    /// SHA-256, 64 hex characters.
+    pub hash: String,
+    /// The memo text exactly as sent.
+    pub memo: String,
+    /// `mainnet-beta`, `devnet` or `testnet`.
+    pub cluster: String,
+    pub signature: String,
+    pub anchored_at: DateTime<Utc>,
+}
+
+impl Anchor {
+    /// Solana Explorer link; names the cluster unless it is mainnet.
+    pub fn explorer_url(&self) -> String {
+        let base = format!("https://explorer.solana.com/tx/{}", self.signature);
+        if self.cluster == "mainnet-beta" {
+            base
+        } else {
+            format!("{base}?cluster={}", self.cluster)
+        }
+    }
+
+    /// "Solana devnet", "Solana mainnet".
+    pub fn network(&self) -> String {
+        match self.cluster.as_str() {
+            "mainnet-beta" => "Solana mainnet".into(),
+            c => format!("Solana {c}"),
+        }
+    }
+
+    /// First 12 hex characters, for display.
+    pub fn short_hash(&self) -> &str {
+        self.hash.get(..12).unwrap_or(&self.hash)
+    }
 }
 
 /// One stock on one weekend.
@@ -434,6 +479,7 @@ mod tests {
             monday_open_at: t,
             t_m_at: None,
             published_at: None,
+            anchor: None,
             rows: vec![Row {
                 symbol: sym.into(),
                 ..row("signal", 0.02, Some(0.03))
@@ -464,6 +510,7 @@ mod tests {
             monday_open_at: t,
             t_m_at: None,
             published_at: None,
+            anchor: None,
             rows: vec![row("signal", 0.02, Some(0.03))],
         };
         let card = Scorecard::build(&[
