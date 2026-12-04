@@ -52,6 +52,19 @@ pub struct Row {
     pub abs_error: Option<f64>,
     /// |g|: the error of the naive guess g = 0.
     pub naive_abs_error: Option<f64>,
+    /// The stored `numeric` values as Postgres prints them (`numeric::text`), so
+    /// anyone can recompute the forecast fingerprint from the API. None for
+    /// preview data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<Exact>,
+}
+
+/// Exact `numeric::text` strings of a forecast, unrounded.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Exact {
+    pub t_f: String,
+    pub t_s: String,
+    pub implied_gap: String,
 }
 
 impl Row {
@@ -376,6 +389,7 @@ mod tests {
             actual_gap: g,
             hit: g.and_then(|g| (g.abs() >= 0.001).then_some((gh > 0.0) == (g > 0.0))),
             abs_error: g.map(|g| (gh - g).abs()),
+            exact: None,
             naive_abs_error: g.map(f64::abs),
         }
     }

@@ -183,6 +183,7 @@ mod tests {
             hit: None,
             abs_error: None,
             naive_abs_error: None,
+            exact: None,
         };
         let svg = forecast_vs_outcome(&[r("A<", Some(0.33)), r("B", None)], "t");
         assert_eq!(svg.matches("<circle").count(), 1);
@@ -207,6 +208,7 @@ mod tests {
             hit: None,
             abs_error: None,
             naive_abs_error: None,
+            exact: None,
         };
         let svg = forecast_vs_outcome(&[r("GSX", 1148.78), r("B", 0.03)], "t");
         assert!(

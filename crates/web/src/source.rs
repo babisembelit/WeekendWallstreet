@@ -28,7 +28,7 @@ mod pg {
     use chrono::{DateTime, NaiveDate, Utc};
     use tokio_postgres::{types::Type, Client};
 
-    use crate::model::{Row, Weekend};
+    use crate::model::{Exact, Row, Weekend};
     use crate::pages::WeekendLink;
 
     /// Per weekend, the forecasts shown: live if there are any, else backtest.
@@ -107,7 +107,8 @@ mod pg {
                          then array(select jsonb_array_elements_text(f.trust -> 'result' -> 'failed'))
                     end,
                     r.t_m::float8, r.actual_gap::float8, r.hit,
-                    r.abs_error::float8, r.naive_abs_error::float8
+                    r.abs_error::float8, r.naive_abs_error::float8,
+                    f.t_f::text, f.t_s::text, f.implied_gap::text
              from pick p
              join weekends w on w.id = p.weekend_id
              join forecasts f on f.weekend_id = p.weekend_id and f.kind = p.kind
@@ -157,9 +158,21 @@ mod pg {
                 hit: r.get(17),
                 abs_error: r.get(18),
                 naive_abs_error: r.get(19),
+                exact: match (text(r, 20), text(r, 21), text(r, 22)) {
+                    (Some(t_f), Some(t_s), Some(implied_gap)) => Some(Exact {
+                        t_f,
+                        t_s,
+                        implied_gap,
+                    }),
+                    _ => None,
+                },
             });
         }
         Ok(out)
+    }
+
+    fn text(r: &tokio_postgres::Row, i: usize) -> Option<String> {
+        r.get(i)
     }
 
     fn date(s: String) -> Result<NaiveDate, String> {
