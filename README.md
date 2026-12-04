@@ -247,7 +247,38 @@ walked through in the video.
 
 ## CoinGecko usage
 
-_TBD._ Charts carry CoinGecko attribution.
+CoinGecko is the only data source. Every price, forecast and score comes from CoinGecko
+onchain data (GeckoTerminal pools on Solana), through the paid API
+(`pro-api.coingecko.com/api/v3`, key in the `x-cg-pro-api-key` header, never in a URL).
+
+| Endpoint | Used for | Called by |
+|---|---|---|
+| `/coins/markets?category=xstocks-ecosystem` | List every xStock | `scripts/data_checks/registry.py` |
+| `/coins/{id}` | Each xStock's Solana mint | `scripts/data_checks/registry.py` |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Each token's pools, depth and age, giving `data/xstocks.json` | `scripts/data_checks/registry.py` |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Hourly candles: **T_F** (Friday close), **T_S** (Sunday cutoff) and **T_M** (after Monday's open) all come from these | `backtest fetch`, `forecast`, `score`, `replay` |
+| `/onchain/networks/solana/pools/{pool}` | Pool depth (`reserve_usd`) at the cutoff, a live-only trust gate | `forecast` |
+
+How the calls are made:
+
+- **Token-priced candles.** Each OHLCV call passes `token=<mint>`, because an xStock can
+  be either side of a pool. Up to 1,000 candles per call, paging backwards with
+  `before_timestamp`. Hours with no swaps are absent, and the engine treats them as
+  such (staleness gates).
+- **Every response is stored before it is parsed** (`raw_responses`, append-only).
+  Every candle row keeps the id of the response it came from, so each published
+  number links back to the API bytes behind it (N-1).
+- **Paced and retried.** One call per 140 ms (under the plan's 500 a minute), with
+  exponential backoff on 429 and 5xx that honours `Retry-After`.
+- **Incremental.** `backtest fetch` records how far each pool's history is complete
+  (`pool_history`) and resumes from there. The full history since the xStocks launch
+  (27 Jun 2025) is about 390,000 hourly candles across 311 pools of 107 stocks.
+- **Recorded for replay.** `data/replay/2026-11-20.json` holds one weekend's responses,
+  so `wws replay --fixture` reproduces it with no key (see *Try it*).
+
+The website never calls the API: it reads only what the jobs stored. Every page and
+chart carries CoinGecko attribution, following CoinGecko's
+[attribution guide](https://brand.coingecko.com/resources/attribution-guide).
 
 ## Solana usage
 
