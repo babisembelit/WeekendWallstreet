@@ -50,6 +50,31 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Hash the frozen live forecast and write the hash to Solana in an SPL
+    /// Memo transaction (P-13). If already anchored, checks the memo onchain
+    /// against the stored forecast. Needs SOLANA_RPC_URL, and SOLANA_KEYPAIR
+    /// (Solana CLI JSON) or SOLANA_KEYPAIR_PATH to send.
+    Anchor {
+        /// Last session before the weekend; default: the latest live weekend.
+        #[arg(long)]
+        weekend: Option<NaiveDate>,
+        /// Compute and print the hash and memo; send nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Also print the canonical text that is hashed (to stderr).
+        #[arg(long)]
+        show_text: bool,
+    },
+    /// Print a draft X thread for a live weekend (Sunday forecast, and the
+    /// Monday check once scored). Nothing is posted.
+    Thread {
+        /// Last session before the weekend, e.g. 2026-12-04.
+        #[arg(long)]
+        weekend: NaiveDate,
+        /// Site the thread links to.
+        #[arg(long, env = "WWS_SITE_URL", default_value = wws_jobs::thread::DEFAULT_SITE)]
+        site: String,
+    },
     /// Rebuild one weekend and print forecasts and scores: from stored data
     /// (`--weekend`, needs DATABASE_URL), or from a recorded fixture
     /// (`--fixture`, needs no API key and no database).
@@ -250,6 +275,30 @@ async fn main() -> Result<()> {
             let s = wws_jobs::live::score(&mut client, &wws_jobs::live::ScoreOptions { dry_run })
                 .await?;
             wws_jobs::live::print_score(&s, dry_run);
+            Ok(())
+        }
+        Command::Anchor {
+            weekend,
+            dry_run,
+            show_text,
+        } => {
+            let client = db().await?;
+            let out = wws_jobs::anchor::anchor(
+                &client,
+                &wws_jobs::anchor::AnchorOptions {
+                    weekend,
+                    dry_run,
+                    show_text,
+                },
+            )
+            .await?;
+            wws_jobs::anchor::print_anchor(weekend, &out);
+            Ok(())
+        }
+        Command::Thread { weekend, site } => {
+            let client = db().await?;
+            let t = wws_jobs::thread::thread(&client, weekend, &site).await?;
+            wws_jobs::thread::print_thread(&t);
             Ok(())
         }
         Command::Replay {

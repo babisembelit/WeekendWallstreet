@@ -239,3 +239,161 @@ pub async fn insert_live_results(
     tx.commit().await?;
     Ok(n)
 }
+
+/// One weekend's live forecasts as published, with scores if any. Prices are
+/// the stored numeric text, exactly as the site's API shows them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveView {
+    pub symbol: String,
+    pub label: String,
+    pub t_f: String,
+    pub t_s: String,
+    pub implied_gap: String,
+    pub gap: Decimal,
+    pub failed: Vec<String>,
+    pub actual_gap: Option<Decimal>,
+    pub hit: Option<bool>,
+    pub abs_error: Option<Decimal>,
+    pub naive_abs_error: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveWeekend {
+    pub id: i32,
+    pub friday_date: NaiveDate,
+    pub cutoff_at: DateTime<Utc>,
+    pub monday_session: NaiveDate,
+    pub status: String,
+    pub rows: Vec<LiveView>,
+}
+
+/// The weekend and its live forecasts, sorted by symbol. None if the weekend
+/// has no live forecasts.
+pub async fn live_weekend(client: &Client, friday: NaiveDate) -> Result<Option<LiveWeekend>> {
+    let Some(w) = client
+        .query_opt(
+            "select id, friday_date, cutoff_at, monday_session, status
+             from weekends where friday_date = $1",
+            &[&friday],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    let id: i32 = w.get(0);
+    let rows = client
+        .query(
+            "select s.symbol, f.label, f.t_f::text, f.t_s::text, f.implied_gap::text,
+                    f.implied_gap,
+                    coalesce(array(select jsonb_array_elements_text(f.trust->'result'->'failed')),
+                             '{}'::text[]),
+                    r.actual_gap, r.hit, r.abs_error, r.naive_abs_error
+             from forecasts f
+             join stocks s on s.id = f.stock_id
+             left join results r on r.forecast_id = f.id
+             where f.weekend_id = $1 and f.kind = 'live'
+             order by s.symbol",
+            &[&id],
+        )
+        .await?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(LiveWeekend {
+        id,
+        friday_date: w.get(1),
+        cutoff_at: w.get(2),
+        monday_session: w.get(3),
+        status: w.get(4),
+        rows: rows
+            .iter()
+            .map(|r| LiveView {
+                symbol: r.get(0),
+                label: r.get(1),
+                t_f: r.get(2),
+                t_s: r.get(3),
+                implied_gap: r.get(4),
+                gap: r.get(5),
+                failed: r.get(6),
+                actual_gap: r.get(7),
+                hit: r.get(8),
+                abs_error: r.get(9),
+                naive_abs_error: r.get(10),
+            })
+            .collect(),
+    }))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Anchor {
+    pub scheme: String,
+    pub hash: String,
+    pub memo: String,
+    pub cluster: String,
+    pub signature: String,
+    pub payer: String,
+    pub anchored_at: DateTime<Utc>,
+}
+
+pub async fn anchor_for(client: &Client, weekend_id: i32) -> Result<Option<Anchor>> {
+    Ok(client
+        .query_opt(
+            "select scheme, hash, memo, cluster, signature, payer, anchored_at
+             from forecast_anchors where weekend_id = $1",
+            &[&weekend_id],
+        )
+        .await?
+        .map(|r| Anchor {
+            scheme: r.get(0),
+            hash: r.get(1),
+            memo: r.get(2),
+            cluster: r.get(3),
+            signature: r.get(4),
+            payer: r.get(5),
+            anchored_at: r.get(6),
+        }))
+}
+
+/// Records a sent memo. A second anchor for the same weekend is ignored.
+pub async fn insert_anchor(client: &Client, weekend_id: i32, a: &Anchor) -> Result<u64> {
+    Ok(client
+        .execute(
+            "insert into forecast_anchors (weekend_id, scheme, hash, memo, cluster, signature, payer)
+             values ($1, $2, $3, $4, $5, $6, $7)
+             on conflict (weekend_id) do nothing",
+            &[
+                &weekend_id,
+                &a.scheme,
+                &a.hash,
+                &a.memo,
+                &a.cluster,
+                &a.signature,
+                &a.payer,
+            ],
+        )
+        .await?)
+}
+
+/// Holdout skill and direction for Signal backtest rows, for the thread's
+/// caveat line: (n, skill, hits, directional).
+pub async fn holdout_signal(
+    client: &Client,
+    holdout_from: NaiveDate,
+    live_from: NaiveDate,
+) -> Result<(i64, Option<Decimal>, i64, i64)> {
+    let r = client
+        .query_one(
+            "select count(*),
+                    1 - sum(r.abs_error) / nullif(sum(r.naive_abs_error), 0),
+                    count(*) filter (where r.hit),
+                    count(r.hit)
+             from results r
+             join forecasts f on f.id = r.forecast_id
+             join weekends w on w.id = f.weekend_id
+             where f.kind = 'backtest' and f.label = 'signal'
+               and w.friday_date >= $1 and w.friday_date < $2",
+            &[&holdout_from, &live_from],
+        )
+        .await?;
+    Ok((r.get(0), r.get(1), r.get(2), r.get(3)))
+}

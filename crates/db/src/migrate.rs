@@ -34,6 +34,11 @@ pub const MIGRATIONS: &[(i32, &str, &str)] = &[
         "pool_history",
         include_str!("../../../migrations/0006_pool_history.sql"),
     ),
+    (
+        7,
+        "forecast_anchors",
+        include_str!("../../../migrations/0007_forecast_anchors.sql"),
+    ),
 ];
 
 #[derive(Debug, PartialEq, Eq)]

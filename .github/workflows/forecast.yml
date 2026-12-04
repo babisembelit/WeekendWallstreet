@@ -47,6 +47,28 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ -f params/live.json ]; then args+=(--params-file params/live.json); fi
           target/release/wws forecast "${args[@]}"
+      - name: Anchor on Solana (P-13)
+        # After the forecast is frozen: hash it and write the hash in an SPL
+        # Memo. A failure here leaves the forecast standing and fires the alert.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+          SOLANA_KEYPAIR: ${{ secrets.SOLANA_KEYPAIR }}
+          WEEKEND: ${{ inputs.weekend }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RUST_LOG: warn
+        run: |
+          if [ -z "$SOLANA_RPC_URL" ] || [ -z "$SOLANA_KEYPAIR" ]; then
+            echo "SOLANA_RPC_URL or SOLANA_KEYPAIR secret not set: not anchoring"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "dry run: nothing was published, so nothing to anchor"
+            exit 0
+          fi
+          args=()
+          if [ -n "$WEEKEND" ]; then args+=(--weekend "$WEEKEND"); fi
+          target/release/wws anchor "${args[@]}"
       - name: Alert on failure (P-14)
         if: failure()
         env:

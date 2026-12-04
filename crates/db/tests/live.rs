@@ -138,6 +138,40 @@ async fn publish_once_then_score() {
             .unwrap()
             .is_empty());
 
+        // The weekend as the thread and anchor read it.
+        let view = live::live_weekend(&client, w.friday_date)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(view.rows.len(), 1);
+        assert_eq!(view.rows[0].t_f, "100");
+        assert_eq!(view.rows[0].hit, Some(true));
+        assert!(
+            live::live_weekend(&client, NaiveDate::from_ymd_opt(2027, 1, 15).unwrap())
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        // One anchor per weekend; a second is ignored.
+        let a = live::Anchor {
+            scheme: "wws-forecast-v1".into(),
+            hash: "a".repeat(64),
+            memo: "memo".into(),
+            cluster: "devnet".into(),
+            signature: "sig1".into(),
+            payer: "payer".into(),
+            anchored_at: utc(2027, 1, 11, 1, 30),
+        };
+        assert_eq!(live::insert_anchor(&client, view.id, &a).await.unwrap(), 1);
+        let b = live::Anchor {
+            signature: "sig2".into(),
+            ..a.clone()
+        };
+        assert_eq!(live::insert_anchor(&client, view.id, &b).await.unwrap(), 0);
+        let got = live::anchor_for(&client, view.id).await.unwrap().unwrap();
+        assert_eq!(got.signature, "sig1");
+
         // The frozen forecast still can't be changed (N-1).
         assert!(client
             .execute("update forecasts set t_s = 1", &[])
