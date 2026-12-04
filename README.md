@@ -6,6 +6,9 @@ the weekend and resume at the open, when arbitrage pulls the token back to the s
 Every forecast is scored against the token's own price after Monday's open, and the
 track record is public, misses included. Every number comes from CoinGecko onchain data.
 
+**Live app:** https://weekend-wall-street.weekendwallstreet.workers.dev
+(scorecard, weekend pages and methodology; [JSON API](#website-cloudflare-worker) under the same host).
+
 > **How this differs from the Builder Kit.** The Long Tail Builder Kit's "Tokenized
 > stocks on Solana" recipe is a market-structure snapshot: how much of each stock is
 > tokenized, every issuer side by side, and where each trades on Solana. Weekend Wall
@@ -282,7 +285,25 @@ chart carries CoinGecko attribution, following CoinGecko's
 
 ## Solana usage
 
-_TBD._
+The product is about a gap only Solana has: US stocks stop trading on Friday at 4 pm
+ET, but their xStocks tokens keep trading on Solana DEXes all weekend. Minting and
+redeeming pause until Monday's open, so the weekend price is set by onchain trading
+alone. Weekend Wall Street reads that price on Sunday night and forecasts where the
+token re-pegs once arbitrage resumes.
+
+- **Tokens.** `data/xstocks.json` lists 132 xStocks (Backed Finance) by Solana mint
+  address. 107 are in scope: those whose stock is US-listed, so a Monday open exists.
+- **Pools.** 938 Solana pools trade them, mostly against USDC and some against SOL,
+  across Raydium (CLMM and standard), Orca, Pump.fun, Manifest, Meteora and Fluxbeam.
+  Per stock, the jobs use the 3 deepest pools plus the oldest one (311 pools in all),
+  and combine their prices (volume-weighted by default). Pools that disagree by more
+  than a set amount fail a trust gate.
+- **Prices are per token.** Every candle is requested for the xStock's own mint
+  (`token=<mint>`), so a pool's price is the stock token's USD price whichever side
+  of the pool it is on.
+- **Read-only.** Nothing is written onchain and no wallet is involved. Solana data
+  reaches the project only through CoinGecko's onchain (GeckoTerminal) endpoints; see
+  *CoinGecko usage*.
 
 ## License
 
