@@ -1,6 +1,7 @@
 # Submission package: Weekend Wall Street
 
-Owner: MCP integration session (approved 4 Dec 2026). Deadline **15 Dec 2026, 23:59 UTC**
+Owner: MCP integration session (approved 4 Dec 2026); write-up (§1) and README owned by
+the website session from 5 Dec. Deadline **15 Dec 2026, 23:59 UTC**
 (16 Dec, 06:59 WIB). Track listing requires (P-7): live app link, public repo, README with
 setup steps and `.env.example`, "How CoinGecko API is used" and "How Solana is used"
 sections, 2 to 4 screenshots or GIFs, and a demo video of 3 minutes or less viewable by
@@ -37,7 +38,7 @@ Every Sunday at 8 pm ET, Weekend Wall Street reads each xStock's weekend move on
 and freezes a forecast of where the token will re-peg after Monday's open. On Monday it
 scores every forecast against the token's own price after the open and adds it to a
 public track record. Forecasts are frozen before the open: the database refuses any edit
-after publishing, and every scored number links back to the stored CoinGecko responses
+after publishing, and every scored number traces back to the stored CoinGecko response
 behind it.
 
 - **Forecast (ĝ):** the token's move from Friday's close (T_F) to the Sunday cutoff (T_S).
@@ -60,9 +61,9 @@ holdout only:
 
 | Holdout, 22 weekends | Forecasts | Skill vs "no move" | Direction right |
 |---|---|---|---|
-| **All stocks** | **601** | **+0.093** | **63.1%** |
+| **All stocks** | **601** | **+0.093** | **63.2%** |
 | Signal | 413 | +0.078 | 61.2% |
-| Noise | 188 | +0.115 | 67.6% |
+| Noise | 188 | +0.115 | 67.7% |
 
 The weekend move on Solana does carry information about Monday: on unseen weekends it
 beats the naive guess on error and gets the direction right about 63% of the time.
@@ -120,8 +121,10 @@ One command, no API key and no database:
 cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json --params-file params/backtest.json
 ```
 
-It rebuilds a full holdout weekend (20–23 Nov 2026, all 107 stocks) from recorded
-CoinGecko responses, through the same code the live jobs run.
+It rebuilds a full holdout weekend (20–23 Nov 2026) from recorded CoinGecko responses,
+through the same code the live jobs run: all 107 in-scope stocks are read, the 38 with
+prices at the close and cutoff are forecast and scored (the same rows as the site), and
+the rest are listed as skipped with the reason.
 
 ### Links
 
@@ -152,7 +155,7 @@ Upload unlisted (YouTube or Loom), check the link works logged out.
 | 0:00–0:20 | Home page | The problem: US stocks close for 65 hours, xStocks keep trading on Solana, nothing holds the peg. |
 | 0:20–0:50 | Demo weekend page, Sunday Forecast view (11 Dec) | Frozen Sun 13 Dec, 8 pm ET, before the open. Point at one big mover and its trust label. |
 | 0:50–1:30 | Same page, Monday Scorecard view | Scored after Monday's open: which calls held, which missed. Read out the weekend's skill and direction. |
-| 1:30–2:05 | Scorecard, holdout section | 601 forecasts on unseen weekends: +0.093 skill, 63.1% direction. Say plainly the trust label didn't help on the holdout. |
+| 1:30–2:05 | Scorecard, holdout section | 601 forecasts on unseen weekends: +0.093 skill, 63.2% direction. Say plainly the trust label didn't help on the holdout. |
 | 2:05–2:30 | Terminal: the replay command | Anyone can rebuild a weekend with no key and no database. |
 | 2:30–2:50 | Methodology page, endpoints section | Every number is a CoinGecko onchain price; each one links to the raw response. |
 | 2:50–3:00 | Home page with URL visible | Live link and repo. |

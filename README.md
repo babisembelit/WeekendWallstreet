@@ -138,8 +138,12 @@ npx wrangler deploy
 
 Routes: `/` (latest weekend: Sunday Forecast, then Monday Scorecard once scored),
 `/weekends/{friday_date}`, `/scorecard` (live and holdout first, tuning apart),
-`/methodology`, `/api/weekends/latest`, `/api/weekends/{friday_date}` (JSON),
-`/healthz`, and `/_probe` (one row from Neon).
+`/stocks/{symbol}` (one stock across every weekend), `/methodology`,
+`/api/weekends/latest`, `/api/weekends/{friday_date}` and `/api/stocks/{symbol}` (JSON),
+`/embed/weekends/{friday_date}.svg` and `/embed/stocks/{symbol}.svg` (standalone charts with
+the CoinGecko attribution drawn in), `/healthz`, and `/_probe` (one row from Neon).
+Pages and JSON may be cached for up to 2 minutes in the browser and 60 seconds in the
+Worker, so a new forecast or score shows within a few minutes of the job writing it.
 
 ### Preview the website without wrangler
 
@@ -193,9 +197,9 @@ Final parameters: `params/backtest.json` (committed in `146e96f` before the hold
 
 | | Forecasts | Skill vs naive | Direction right |
 |---|---|---|---|
-| **All stocks** | **601** | **+0.093** | **63.1%** |
+| **All stocks** | **601** | **+0.093** | **63.2%** |
 | Signal | 413 | +0.078 | 61.2% |
-| Noise | 188 | +0.115 | 67.6% |
+| Noise | 188 | +0.115 | 67.7% |
 
 The weekend move beats the naive guess on unseen weekends. The trust label did not
 help: on the holdout, Noise forecasts scored better than Signal ones, although the
