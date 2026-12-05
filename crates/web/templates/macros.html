@@ -7,3 +7,5 @@
 {% macro gates(r) %}{% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<span class="gates">{{ g.join(", ").replace("_", " ") }}</span>{% endif %}{% endif %}{% endmacro %}
 
 {% macro failed(r) %}{% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<p class="failed">Failed: {{ g.join(", ").replace("_", " ") }}</p>{% endif %}{% endif %}{% endmacro %}
+
+{% macro down() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>{% endmacro %}

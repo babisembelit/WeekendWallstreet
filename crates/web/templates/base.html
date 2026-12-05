@@ -15,7 +15,7 @@
   <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="/static/style.css?v={{ crate::pages::style_version() }}">
 </head>
-<body>
+<body id="top">
   <header class="site">
     <div class="wrap">
       <a class="brand" href="/"><span class="mark" aria-hidden="true">WW</span>Weekend Wall Street</a>
@@ -36,6 +36,14 @@
   </main>
   <footer class="site">
     <div class="wrap">
+      <div class="foot-row">
+        <nav aria-label="Footer">
+          <a href="/">This weekend</a>
+          <a href="/scorecard">Scorecard</a>
+          <a href="/methodology">Methodology</a>
+        </nav>
+        <a class="to-top" href="#top"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Back to top</a>
+      </div>
       <p class="attribution">
         <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a> · <a href="https://www.geckoterminal.com" rel="noopener">On-chain data provided by GeckoTerminal</a>.
         Every price on this site is a token price from Solana pools.
@@ -58,6 +66,27 @@
       try{localStorage.setItem("wws-theme",d.dataset.theme)}catch(e){}
     });
   })();
+  (function(){
+    var h=document.querySelector("header.site"),last=scrollY;
+    if(!h)return;
+    addEventListener("scroll",function(){
+      var y=scrollY;
+      h.classList.toggle("hide",innerWidth<=720&&y>120&&y>last);
+      last=y;
+    },{passive:true});
+  })();
+  document.querySelectorAll("[data-fold]").forEach(function(f){
+    var b=f.querySelector(".fold-btn"),st=f.querySelector(".fold-status"),c=f.querySelector(".fold-ctl");
+    if(!b)return;
+    function set(folded){
+      f.classList.toggle("is-folded",folded);
+      b.setAttribute("aria-expanded",String(!folded));
+      b.querySelector("span").textContent=folded?b.dataset.more:b.dataset.less;
+      if(st)st.textContent=folded?st.dataset.folded:st.dataset.open;
+    }
+    c.hidden=false;set(true);
+    b.addEventListener("click",function(){set(!f.classList.contains("is-folded"))});
+  });
   </script>
 </body>
 </html>

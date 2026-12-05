@@ -102,7 +102,7 @@
 </section>
 {% endif %}
 
-<section class="{% if scored %}bp-960{% else %}bp-760{% endif %}">
+<section class="{% if scored %}bp-960{% else %}bp-760{% endif %}"{% if n_noise > 0 %} data-fold{% endif %}>
   <div class="table-head">
     <h2>{% if scored %}Every forecast, scored{% else %}Every forecast{% endif %}</h2>
     <p class="note">Token prices in USD. <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a></p>
@@ -127,7 +127,7 @@
     </thead>
     <tbody>
       {% for r in rows %}
-      <tr>
+      <tr{% if r.label == "noise" %} data-fold-item{% endif %}>
         <th scope="row"><a class="sym stretch" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></th>
         <td><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::gates(r) %}{% endcall %}</td>
         <td class="num">${{ crate::fmt::usd(r.t_f) }}</td>
@@ -147,7 +147,7 @@
   </div>
   <ul class="cards">
     {% for r in rows %}
-    <li class="card">
+    <li class="card"{% if r.label == "noise" %} data-fold-item{% endif %}>
       <div class="card-top">
         <div><a class="sym stretch" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></div>
         <span class="right"><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::chevron() %}{% endcall %}</span>
@@ -170,6 +170,13 @@
     </li>
     {% endfor %}
   </ul>
+  {% if n_noise > 0 %}
+  {% let shown = rows.len() - n_noise %}
+  <div class="fold-ctl" hidden>
+    <p class="fold-status" aria-live="polite" data-folded="Showing the {{ shown }} {% if n_mixed > 0 %}Signal and Mixed{% else %}Signal{% endif %} stock{% if shown != 1 %}s{% endif %}. Noise stocks are folded." data-open="Showing all {{ rows.len() }} stocks."></p>
+    <button type="button" class="fold-btn" aria-expanded="false" data-more="Show {{ n_noise }} Noise stock{% if n_noise != 1 %}s{% endif %}" data-less="Hide Noise stocks"><span></span>{% call m::down() %}{% endcall %}</button>
+  </div>
+  {% endif %}
 </section>
 
 {% if others.len() > 1 %}

@@ -93,15 +93,22 @@
         {% endfor %}
       </ul>
     </div>
-    <div>
+    <div{% if p.stocks.len() > 10 %} data-fold{% endif %}>
       <h3>By stock</h3>
-      <p class="note">Ranked by skill. Stocks scored on fewer than {{ crate::model::MIN_WEEKENDS_TO_RANK }} weekends come last.</p>
+      <div class="fold-head">
+        <p class="note">Ranked by skill. Stocks scored on fewer than {{ crate::model::MIN_WEEKENDS_TO_RANK }} weekends come last.</p>
+        {% if p.stocks.len() > 10 %}
+        <div class="fold-ctl" hidden>
+          <button type="button" class="fold-btn" aria-expanded="false" data-more="Show all {{ p.stocks.len() }}" data-less="Show top 10"><span></span>{% call m::down() %}{% endcall %}</button>
+        </div>
+        {% endif %}
+      </div>
       <div class="table-scroll">
       <table class="rows compact">
         <thead><tr><th scope="col">Stock</th><th scope="col" class="num">Scored</th><th scope="col" class="num">Skill</th><th scope="col" class="num">Direction</th><th scope="col" class="num">Signal weekends</th></tr></thead>
         <tbody>
         {% for s in p.stocks %}
-          <tr>
+          <tr{% if loop.index > 10 %} data-fold-item{% endif %}>
             <th scope="row"><a class="sym stretch" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a></th>
             <td class="num">{{ s.all.scored }}</td>
             <td class="num {{ crate::fmt::sign_class(s.all.skill()) }}">{{ crate::fmt::skill(s.all.skill()) }}</td>
@@ -114,7 +121,7 @@
       </div>
       <ul class="list-rows">
         {% for s in p.stocks %}
-        <li>
+        <li{% if loop.index > 10 %} data-fold-item{% endif %}>
           <div><a class="sym stretch" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a>
             <span class="sub">{{ s.all.scored }} scored · direction {{ crate::fmt::rate(s.all.direction_accuracy()) }} · Signal on {{ s.signal_weekends }}</span></div>
           <span class="big {{ crate::fmt::sign_class(s.all.skill()) }}">{{ crate::fmt::skill(s.all.skill()) }}</span>
