@@ -196,6 +196,16 @@ pub struct ProbePage {
 
 pub const STYLE_CSS: &str = include_str!("../static/style.css");
 
+/// Short fingerprint of the stylesheet, added to its link as `?v=` so a new
+/// deploy is never shown with a cached older stylesheet.
+pub fn style_version() -> String {
+    // FNV-1a, 32-bit: stable across builds, no dependency.
+    let h = STYLE_CSS.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    format!("{h:08x}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

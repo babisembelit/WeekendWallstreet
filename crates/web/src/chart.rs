@@ -67,7 +67,7 @@ pub fn named_forecast_vs_outcome<'a>(
         let label = format!("{:+.0}%", v * 100.0).replace('-', "\u{2212}");
         let _ = write!(
             s,
-            r#"<text class="tick" x="{x:.1}" y="{:.1}" text-anchor="middle">{label}</text><text class="tick" x="{:.1}" y="{:.1}" text-anchor="end">{label}</text>"#,
+            r#"<text class="tick x" x="{x:.1}" y="{:.1}" text-anchor="middle">{label}</text><text class="tick y" x="{:.1}" y="{:.1}" text-anchor="end">{label}</text>"#,
             H - PAD_B + 16.0,
             PAD_L - 6.0,
             y + 4.0
@@ -130,17 +130,17 @@ pub fn named_forecast_vs_outcome<'a>(
 /// Colours written into the SVG itself, for use outside the site's
 /// stylesheet (`/embed/...` routes). Light theme only.
 const STANDALONE_STYLE: &str = "<style>\
-.grid{stroke:#e4e1da;stroke-width:1}\
-.axis{stroke:#cfcbc2;stroke-width:1.5}\
-.ideal{stroke:#5d6470;stroke-width:1;stroke-dasharray:4 4;fill:none}\
-.tick,.axis-label,.attribution{fill:#5d6470}\
+.grid{stroke:#f0f0ee;stroke-width:1}\
+.axis{stroke:#d4d4d0;stroke-width:1.5}\
+.ideal{stroke:#5b616e;stroke-width:1;stroke-dasharray:4 4;fill:none}\
+.tick,.axis-label,.attribution{fill:#5b616e}\
 .axis-label{font-size:13px}\
 .attribution{font-size:11px}\
 .dot{stroke:#ffffff;stroke-width:1.5}\
-.dot.signal{fill:#0f6b4c}\
+.dot.signal{fill:#0b6646}\
 .dot.mixed{fill:#8a5a00}\
-.dot.noise{fill:#5d6470;opacity:.55}\
-.dot.off{fill:none;stroke:#5d6470;opacity:1}\
+.dot.noise{fill:#5b616e;opacity:.55}\
+.dot.off{fill:none;stroke:#5b616e;opacity:1}\
 </style>";
 
 /// Makes a chart from this module self-contained: its own colours and a

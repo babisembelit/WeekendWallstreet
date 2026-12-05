@@ -64,7 +64,8 @@ pub fn sign_class(x: impl Borrow<Option<f64>>) -> &'static str {
     match x {
         Some(x) if *x > 0.0 => "up",
         Some(x) if *x < 0.0 => "down",
-        _ => "flat",
+        Some(_) => "flat",
+        None => "muted",
     }
 }
 

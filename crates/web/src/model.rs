@@ -226,6 +226,13 @@ pub struct Scorecard {
     pub periods: Vec<PeriodCard>,
 }
 
+impl Scorecard {
+    /// Any live weekend scored yet. Until then the page shows a placeholder.
+    pub fn has_live(&self) -> bool {
+        self.periods.iter().any(|p| p.period == "live")
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PeriodCard {
     /// live | holdout | tuning

@@ -1,0 +1,9 @@
+{% macro chevron() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{% endmacro %}
+
+{% macro info() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>{% endmacro %}
+
+{% macro hit(r) %}{% match r.hit %}{% when Some(true) %}<span class="hit yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Right</span>{% when Some(false) %}<span class="hit no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Wrong</span>{% when None %}{% if r.is_scored() %}<span class="hit none" title="|g| under 0.25%: no direction"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>Flat</span>{% else %}<span class="hit none" title="Not scored yet, or no trade in the T_M candle; never filled in"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>Unscored</span>{% endif %}{% endmatch %}{% endmacro %}
+
+{% macro gates(r) %}{% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<span class="gates">{{ g.join(", ").replace("_", " ") }}</span>{% endif %}{% endif %}{% endmacro %}
+
+{% macro failed(r) %}{% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<p class="failed">Failed: {{ g.join(", ").replace("_", " ") }}</p>{% endif %}{% endif %}{% endmacro %}

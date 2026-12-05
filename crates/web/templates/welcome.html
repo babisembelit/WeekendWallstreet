@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="hero">
+<section class="hero welcome">
   <p class="eyebrow">Tokenized US stocks on Solana</p>
   <h1>Does the weekend move hold on Monday?</h1>
   <p class="lede">
@@ -11,23 +11,23 @@
   </p>
 </section>
 
-<section class="steps" aria-label="How it works">
-  <div class="step">
+<ol class="steps" aria-label="How it works">
+  <li class="step">
     <p class="k">Friday 4 pm ET</p>
     <h2>Market closes</h2>
     <p>Minting and redeeming pause. The token now trades on its own, on Solana pools. Its price at the close is T_F.</p>
-  </div>
-  <div class="step">
+  </li>
+  <li class="step">
     <p class="k">Sunday 8 pm ET</p>
     <h2>Forecast frozen</h2>
     <p>The weekend move ĝ = T_S / T_F − 1 is published for every stock, with a trust label. Once published it is never edited.</p>
-  </div>
-  <div class="step">
+  </li>
+  <li class="step">
     <p class="k">Monday 11 am ET</p>
     <h2>Scored</h2>
     <p>Arbitrage has pulled each token back to its stock. Where it re-pegged (g) is scored against the forecast and against the naive guess of no move.</p>
-  </div>
-</section>
+  </li>
+</ol>
 
 <section class="callout-box">
   <h2>No forecast has been published yet</h2>
@@ -40,10 +40,10 @@
   <p>
     Until then you can replay a past weekend yourself, with no API key or database:
   </p>
-  <pre class="math">cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json</pre>
-  <p>
-    <a href="/methodology">Read the methodology</a> ·
-    <a href="https://github.com/babisembelit/WeekendWallstreet" rel="noopener">Source and README</a>
-  </p>
+  <pre>cargo run --release -p wws-cli -- replay --fixture data/replay/2026-11-20.json</pre>
+  <div class="buttons">
+    <a class="btn fill" href="/methodology">Read the methodology</a>
+    <a class="btn line" href="https://github.com/babisembelit/WeekendWallstreet" rel="noopener">Source and README</a>
+  </div>
 </section>
 {% endblock %}

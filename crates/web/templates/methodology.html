@@ -1,6 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Methodology · Weekend Wall Street{% endblock %}
+{% import "macros.html" as m %}
 {% block content %}
+<div class="doc">
+<nav class="toc" aria-label="On this page">
+  <p>On this page</p>
+  <ol>
+      <li><a href="#the-idea">The idea</a></li>
+      <li><a href="#the-weekend-window">The weekend window</a></li>
+      <li><a href="#prices">Prices</a></li>
+      <li><a href="#forecast-and-score">Forecast and score</a></li>
+      <li><a href="#trust-gates">Trust gates</a></li>
+      <li><a href="#tuning-and-holdout">Tuning and holdout</a></li>
+      <li><a href="#the-demo-weekend">The demo weekend</a></li>
+      <li><a href="#how-closely-the-token-tracks-its-stock">How closely the token tracks its stock</a></li>
+      <li><a href="#why-no-stock-prices">Why no stock prices</a></li>
+      <li><a href="#a-note-on-20-23-nov-2026">A note on 20–23 Nov 2026</a></li>
+      <li><a href="#verify">Verify a forecast</a></li>
+      <li><a href="#check-it-yourself">Check it yourself</a></li>
+  </ol>
+</nav>
 <article class="prose">
   <p class="eyebrow">Methodology</p>
   <h1>How the forecast is made and scored</h1>
@@ -11,7 +30,7 @@
     change will be listed on this page with its reason, next to the earlier result.
   </p>
 
-  <h2>The idea</h2>
+  <h2 id="the-idea">The idea</h2>
   <p>
     xStocks are tokenized US stocks that trade on Solana around the clock. Over the weekend the
     stock market is shut and minting and redeeming pause, so the token trades on its own. At
@@ -19,7 +38,7 @@
     The question: does the token's weekend move say where it will re-peg after the open?
   </p>
 
-  <h2>The weekend window</h2>
+  <h2 id="the-weekend-window">The weekend window</h2>
   <ul>
     <li>From the last close before the weekend (4 pm ET, or 1 pm on an early close; Thursday when
       Friday is a holiday) to the next open (9:30 am ET; Tuesday after a Monday holiday).</li>
@@ -30,7 +49,7 @@
       the open it predicts.</li>
   </ul>
 
-  <h2>Prices</h2>
+  <h2 id="prices">Prices</h2>
   <p>
     Every price is the token's own price from CoinGecko onchain data (GeckoTerminal pools on
     Solana), from up to 3 of the stock's pools, weighted by their volume. No candle that ends after
@@ -57,7 +76,7 @@
       <code>/onchain/networks/solana/pools/{pool}</code>.</li>
   </ul>
 
-  <h2>Forecast and score</h2>
+  <h2 id="forecast-and-score">Forecast and score</h2>
   <pre class="math">ĝ = T_S / T_F − 1     forecast: the weekend move
 g = T_M / T_F − 1     outcome: where the token re-pegged
 
@@ -69,7 +88,7 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
       direction; the stock still counts for error and skill.</li>
   </ul>
 
-  <h2>Trust gates</h2>
+  <h2 id="trust-gates">Trust gates</h2>
   <p>
     A stock is labelled <span class="label noise">noise</span> if any gate fails, and
     <span class="label signal">signal</span> if all pass.
@@ -96,7 +115,7 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     figures.
   </p>
 
-  <h2>Tuning and holdout</h2>
+  <h2 id="tuning-and-holdout">Tuning and holdout</h2>
   <ul>
     <li><strong>Tuning period</strong>, 11 Jul 2025 – 26 Jun 2026, 51 weekends: the only weekends used
       to choose the parameters above. Results from it are in sample and labelled so.</li>
@@ -111,7 +130,7 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
       before the open.</li>
   </ul>
 
-  <h2>The demo weekend</h2>
+  <h2 id="the-demo-weekend">The demo weekend</h2>
   <p>
     Fixed on 3 Dec 2026, before any result was known: the live weekend of Sat 12 – Sun 13 Dec 2026,
     frozen at the Sunday cutoff and scored on Mon 14 Dec. If it can't be frozen or scored in time,
@@ -119,7 +138,7 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     20–23 Nov 2026, in that order regardless of accuracy. Every weekend is on the scorecard.
   </p>
 
-  <h2>How closely the token tracks its stock</h2>
+  <h2 id="how-closely-the-token-tracks-its-stock">How closely the token tracks its stock</h2>
   <p>What the issuer, Backed Assets, says in its own documentation:</p>
   <ul>
     <li>Each xStock is backed 1:1 by the underlying share, held in regulated custody
@@ -144,22 +163,22 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     token, never the share.
   </p>
 
-  <p>
+  <div class="known">{% call m::info() %}{% endcall %}<p>
     <strong>Known error:</strong> when a stock goes ex-dividend on a Friday, the xStock's
     reinvestment multiplier takes effect at 00:30 UTC Saturday, inside the forecast window. The
     token's per-unit price can step up by roughly the dividend yield (usually under 0.5%). The step
     appears in both the forecast and the outcome, so it barely affects error, but it can count a
     tiny move as a correct direction. We don't adjust for it.
-  </p>
+  </p></div>
 
-  <h2>Why no stock prices</h2>
+  <h2 id="why-no-stock-prices">Why no stock prices</h2>
   <p>
     No free source of US equity prices allows showing them publicly, so none is fetched, stored or
     shown, and nothing here is derived from one. Monday is scored on where the token itself traded
     after the open, once arbitrage was running again. CoinGecko is the only data source.
   </p>
 
-  <h2>A note on 20–23 Nov 2026</h2>
+  <h2 id="a-note-on-20-23-nov-2026">A note on 20–23 Nov 2026</h2>
   <p>
     That week was very volatile. NVDAx's token rose 29.5% from Friday's close to 11:00 am Monday.
     That is a real move in the token, not a data error: it tracked its stock through a sharp Friday
@@ -184,11 +203,12 @@ skill = 1 − Σ|ĝ − g| / Σ|g|</pre>
     in the linked transaction. <code>wws anchor --weekend &lt;friday_date&gt;</code> runs the same check.
   </p>
 
-  <h2>Check it yourself</h2>
+  <h2 id="check-it-yourself">Check it yourself</h2>
   <p>
     Every API response behind a forecast or a score is stored, append-only. Any past weekend can be
     replayed from the README with one command, with no API key or database:
     <code>wws replay --fixture data/replay/2026-11-20.json</code>.
   </p>
 </article>
+</div>
 {% endblock %}

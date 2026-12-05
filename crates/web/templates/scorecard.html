@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}Scorecard · Weekend Wall Street{% endblock %}
 {% block content %}
 <section class="hero">
@@ -11,16 +12,24 @@
   </p>
 </section>
 
+{% if !card.has_live() %}
+<section class="live-empty">
+  <div class="period-head bare"><div class="t"><h2>Live weekends</h2><span class="tag live">Live</span></div></div>
+  <p>The first live weekend, 4 Dec 2026, is scored after Monday's open on 7 Dec. Its results appear here, above the holdout.</p>
+</section>
+{% endif %}
+
 {% if card.periods.is_empty() %}
 <p class="empty">No weekend has been scored yet. The first live score lands after Monday's open.</p>
 {% endif %}
 
 {% for p in card.periods %}
 <section class="period {{ p.period }}">
-  <div class="table-head">
-    <h2>
-      {% if p.period == "live" %}Live weekends{% else if p.period == "holdout" %}Holdout, 1 Jul – 27 Nov 2026{% else %}Tuning period (in sample), to 26 Jun 2026{% endif %}
-    </h2>
+  <div class="period-head">
+    <div class="t">
+      <h2>{% if p.period == "live" %}Live weekends{% else if p.period == "holdout" %}Holdout, 1 Jul – 27 Nov 2026{% else %}Tuning period, to 26 Jun 2026{% endif %}</h2>
+      {% if p.period == "live" %}<span class="tag live">Live</span>{% else if p.period == "holdout" %}<span class="tag holdout">Headline</span>{% else %}<span class="tag">In sample</span>{% endif %}
+    </div>
     <p class="note">{{ p.weekends.len() }} weekend{% if p.weekends.len() != 1 %}s{% endif %}{% if p.period != "live" %} · backtested{% endif %}</p>
   </div>
 
@@ -42,11 +51,17 @@
     </div>
   </div>
 
-  {% if p.all.loses_to_naive() %}
-  <p class="verdict">In this period the forecast does not beat the naive guess on error.</p>
-  {% endif %}
-  {% if crate::model::label_helped(p.signal, p.noise) == Some(false) %}
-  <p class="verdict">In this period the trust label did not pick out better forecasts: Noise stocks scored {{ crate::fmt::skill(p.noise.skill()) }} against {{ crate::fmt::skill(p.signal.skill()) }} for Signal ({{ p.noise.scored }} and {{ p.signal.scored }} forecasts).</p>
+  {% let loses = p.all.loses_to_naive() %}
+  {% let unhelpful = crate::model::label_helped(p.signal, p.noise) == Some(false) %}
+  {% if loses || unhelpful %}
+  <div class="notes">
+    {% if loses %}
+    <div class="verdict">{% call m::info() %}{% endcall %}<p>In this period the forecast does not beat the naive guess on error.</p></div>
+    {% endif %}
+    {% if unhelpful %}
+    <div class="verdict">{% call m::info() %}{% endcall %}<p>In this period the trust label did not pick out better forecasts: Noise stocks scored {{ crate::fmt::skill(p.noise.skill()) }} against {{ crate::fmt::skill(p.signal.skill()) }} for Signal ({{ p.noise.scored }} and {{ p.signal.scored }} forecasts).</p></div>
+    {% endif %}
+  </div>
   {% endif %}
 
   <div class="cols">
@@ -58,16 +73,25 @@
         <tbody>
         {% for l in p.weekends %}
           <tr>
-            <th scope="row"><a href="/weekends/{{ l.friday_date }}">{{ crate::fmt::day(l.friday_date) }}</a></th>
+            <th scope="row"><a class="day stretch" href="/weekends/{{ l.friday_date }}">{{ crate::fmt::day(l.friday_date) }}</a></th>
             <td class="num">{{ l.all.scored }}</td>
-            <td class="num">{{ crate::fmt::skill(l.all.skill()) }}</td>
+            <td class="num {{ crate::fmt::sign_class(l.all.skill()) }}">{{ crate::fmt::skill(l.all.skill()) }}</td>
             <td class="num">{{ crate::fmt::rate(l.all.direction_accuracy()) }}</td>
-            <td class="num">{{ crate::fmt::skill(l.signal.skill()) }}</td>
+            <td class="num {{ crate::fmt::sign_class(l.signal.skill()) }}">{{ crate::fmt::skill(l.signal.skill()) }}</td>
           </tr>
         {% endfor %}
         </tbody>
       </table>
       </div>
+      <ul class="list-rows">
+        {% for l in p.weekends %}
+        <li>
+          <div><a class="day stretch" href="/weekends/{{ l.friday_date }}">{{ crate::fmt::day(l.friday_date) }}</a>
+            <span class="sub">{{ l.all.scored }} scored · direction {{ crate::fmt::rate(l.all.direction_accuracy()) }} · Signal {{ crate::fmt::skill(l.signal.skill()) }}</span></div>
+          <span class="big {{ crate::fmt::sign_class(l.all.skill()) }}">{{ crate::fmt::skill(l.all.skill()) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
     </div>
     <div>
       <h3>By stock</h3>
@@ -78,9 +102,9 @@
         <tbody>
         {% for s in p.stocks %}
           <tr>
-            <th scope="row"><a class="sym" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a></th>
+            <th scope="row"><a class="sym stretch" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a></th>
             <td class="num">{{ s.all.scored }}</td>
-            <td class="num">{{ crate::fmt::skill(s.all.skill()) }}</td>
+            <td class="num {{ crate::fmt::sign_class(s.all.skill()) }}">{{ crate::fmt::skill(s.all.skill()) }}</td>
             <td class="num">{{ crate::fmt::rate(s.all.direction_accuracy()) }}</td>
             <td class="num">{{ s.signal_weekends }}</td>
           </tr>
@@ -88,6 +112,15 @@
         </tbody>
       </table>
       </div>
+      <ul class="list-rows">
+        {% for s in p.stocks %}
+        <li>
+          <div><a class="sym stretch" href="/stocks/{{ s.symbol }}">{{ s.symbol }}</a>
+            <span class="sub">{{ s.all.scored }} scored · direction {{ crate::fmt::rate(s.all.direction_accuracy()) }} · Signal on {{ s.signal_weekends }}</span></div>
+          <span class="big {{ crate::fmt::sign_class(s.all.skill()) }}">{{ crate::fmt::skill(s.all.skill()) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
     </div>
   </div>
 </section>

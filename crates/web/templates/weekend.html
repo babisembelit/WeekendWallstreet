@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}Weekend of {{ crate::fmt::day(w.friday_date) }} · Weekend Wall Street{% endblock %}
 {% block meta %}
 {% let desc %}{% if w.is_scored() %}Skill vs the naive guess {{ crate::fmt::skill(all.skill()) }}, direction right {{ crate::fmt::rate(all.direction_accuracy()) }} over {{ all.scored }} scored stocks{% if !w.is_live() %} (backtested){% endif %}. Token prices on Solana, powered by Coingecko API.{% else %}Sunday Forecast for {{ rows.len() }} tokenized stocks on Solana, frozen before Monday's open. Token prices powered by Coingecko API.{% endif %}{% endlet %}
@@ -11,14 +12,15 @@
 {% let (n_signal, n_mixed, n_noise) = self.counts() %}
 
 {% if w.sample %}
-<p class="banner sample">Sample data for the preview server: these rows are copied from the 20 Nov backtest and are not a real forecast.</p>
+<div class="banner sample">Sample data for the preview server: these rows are copied from the 20 Nov backtest and are not a real forecast.</div>
 {% endif %}
 
 <section class="hero">
   <p class="eyebrow">
     {% if scored %}Monday Scorecard{% else %}Sunday Forecast{% endif %}
-    <span class="tag {{ w.kind }}">{% if w.is_live() %}live{% else %}backtested{% endif %}</span>
-    {% if self.period() != "live" %}<span class="tag period">{{ self.period() }}{% if self.period() == "tuning" %} (in sample){% endif %}</span>{% endif %}
+    <span class="tag {{ w.kind }}">{% if w.is_live() %}Live{% else %}Backtested{% endif %}</span>
+    {% if self.period() == "holdout" %}<span class="tag holdout">Holdout</span>{% else if self.period() == "tuning" %}<span class="tag">Tuning (in sample)</span>{% endif %}
+    {% if !scored %}<span class="tag">Awaiting score</span>{% endif %}
   </p>
   <h1>Weekend of {{ crate::fmt::day(w.friday_date) }}</h1>
   {% if scored %}
@@ -71,33 +73,42 @@
   </div>
 </section>
 {% if self.label_helped() == Some(false) %}
-<p class="verdict">This weekend the trust label did not pick out better forecasts: Noise stocks scored at least as well as Signal stocks.</p>
+<div class="verdict">{% call m::info() %}{% endcall %}<p>This weekend the trust label did not pick out better forecasts: Noise stocks scored at least as well as Signal stocks.</p></div>
 {% endif %}
 
 {% if let Some(svg) = chart_svg %}
 <figure class="chart-box">
+  <div class="chart-head">
+    <h2>Forecast against outcome</h2>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="sw signal"></span>Signal</li>
+      <li><span class="sw noise"></span>Noise</li>
+      <li><span class="sw ideal"></span>Exact forecast</li>
+    </ul>
+  </div>
   {{ svg|safe }}
   <figcaption>
-    One dot per scored stock. On the diagonal the forecast was exact; on the horizontal axis the
-    token went back to its Friday price.
+    <span>One dot per scored stock. On the diagonal the forecast was exact; on the horizontal axis the
+    token went back to its Friday price.</span>
+    <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a>
   </figcaption>
 </figure>
 {% endif %}
 {% else %}
 <section class="tiles" aria-label="Summary">
-  <div class="tile"><p class="k">Signal</p><p class="v">{{ n_signal }}</p><p class="s">passed every trust gate</p></div>
-  {% if n_mixed > 0 %}<div class="tile"><p class="k">Mixed</p><p class="v">{{ n_mixed }}</p><p class="s">weak track record</p></div>{% endif %}
-  <div class="tile"><p class="k">Noise</p><p class="v">{{ n_noise }}</p><p class="s">too thin or stale to trust</p></div>
+  <div class="tile"><p class="k"><span class="dot-k signal"></span>Signal</p><p class="v">{{ n_signal }}</p><p class="s">passed every trust gate</p></div>
+  {% if n_mixed > 0 %}<div class="tile"><p class="k"><span class="dot-k mixed"></span>Mixed</p><p class="v">{{ n_mixed }}</p><p class="s">weak track record</p></div>{% endif %}
+  <div class="tile"><p class="k"><span class="dot-k noise"></span>Noise</p><p class="v">{{ n_noise }}</p><p class="s">too thin or stale to trust</p></div>
 </section>
 {% endif %}
 
-<section>
+<section class="{% if scored %}bp-960{% else %}bp-760{% endif %}">
   <div class="table-head">
     <h2>{% if scored %}Every forecast, scored{% else %}Every forecast{% endif %}</h2>
     <p class="note">Token prices in USD. <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a></p>
   </div>
   <div class="table-scroll">
-  <table class="rows">
+  <table class="rows {% if scored %}scored{% else %}forecast{% endif %}">
     <thead>
       <tr>
         <th scope="col">Stock</th>
@@ -111,36 +122,54 @@
         <th scope="col" class="num">Error</th>
         <th scope="col">Direction</th>
         {% endif %}
+        <th scope="col" class="chev"></th>
       </tr>
     </thead>
     <tbody>
       {% for r in rows %}
-      <tr class="{{ r.label }}">
-        <th scope="row"><a class="sym" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></th>
-        <td>
-          <span class="label {{ r.label }}">{{ r.label }}</span>
-          {% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<span class="gates">{{ g.join(", ").replace("_", " ") }}</span>{% endif %}{% endif %}
-        </td>
+      <tr>
+        <th scope="row"><a class="sym stretch" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></th>
+        <td><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::gates(r) %}{% endcall %}</td>
         <td class="num">{{ crate::fmt::usd(r.t_f) }}</td>
         <td class="num">{{ crate::fmt::usd(r.t_s) }}</td>
         <td class="num {{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</td>
         {% if scored %}
-        <td class="num">{{ crate::fmt::ousd(r.t_m) }}</td>
+        <td class="num {% if r.t_m.is_none() %}muted{% endif %}">{{ crate::fmt::ousd(r.t_m) }}</td>
         <td class="num {{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</td>
-        <td class="num">{{ crate::fmt::rate(r.abs_error) }}</td>
-        <td>
-          {% match r.hit %}
-          {% when Some(true) %}<span class="hit yes">right</span>
-          {% when Some(false) %}<span class="hit no">wrong</span>
-          {% when None %}{% if r.is_scored() %}<span class="hit none" title="|g| under 0.25%: no direction">flat</span>{% else %}<span class="hit none" title="No trade in the T_M candle; left unscored">unscored</span>{% endif %}
-          {% endmatch %}
-        </td>
+        <td class="num {% if r.abs_error.is_none() %}muted{% endif %}">{{ crate::fmt::rate(r.abs_error) }}</td>
+        <td>{% call m::hit(r) %}{% endcall %}</td>
         {% endif %}
+        <td class="chev">{% call m::chevron() %}{% endcall %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
+  <ul class="cards">
+    {% for r in rows %}
+    <li class="card">
+      <div class="card-top">
+        <div><a class="sym stretch" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></div>
+        <span class="right"><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::chevron() %}{% endcall %}</span>
+      </div>
+      <dl>
+        <div><dt>Forecast ĝ</dt><dd class="{{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</dd></div>
+        {% if scored %}
+        <div><dt>Outcome g</dt><dd class="{{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</dd></div>
+        <div><dt>Error</dt><dd>{{ crate::fmt::rate(r.abs_error) }}</dd></div>
+        <div><dt>Direction</dt><dd>{% call m::hit(r) %}{% endcall %}</dd></div>
+        {% else %}
+        <div><dt>Friday T_F</dt><dd>${{ crate::fmt::usd(r.t_f) }}</dd></div>
+        <div><dt>Sunday T_S</dt><dd>${{ crate::fmt::usd(r.t_s) }}</dd></div>
+        {% endif %}
+      </dl>
+      {% call m::failed(r) %}{% endcall %}
+      {% if scored %}
+      <p class="trail"><span>Fri ${{ crate::fmt::usd(r.t_f) }}</span><span>→ Sun ${{ crate::fmt::usd(r.t_s) }}</span><span>→ Mon {% if r.t_m.is_some() %}${% endif %}{{ crate::fmt::ousd(r.t_m) }}</span></p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 
 {% if others.len() > 1 %}
@@ -148,11 +177,10 @@
   <h2>Other weekends</h2>
   <ul class="weekend-list">
     {% for l in others %}
-    <li{% if l.friday_date == w.friday_date %} aria-current="true"{% endif %}>
-      <a href="/weekends/{{ l.friday_date }}">{{ crate::fmt::day(l.friday_date) }}</a>
-      <span class="tag {{ l.kind }}">{% if l.kind == "live" %}live{% else %}backtested{% endif %}</span>
-      {% if !l.scored %}<span class="tag pending">awaiting score</span>{% endif %}
-    </li>
+    <li><a href="/weekends/{{ l.friday_date }}"{% if l.friday_date == w.friday_date %} aria-current="page"{% endif %}>
+      <span class="d">{{ crate::fmt::day(l.friday_date) }}</span>
+      <span class="k">{% if l.kind == "live" %}Live{% else %}Backtested{% endif %} · {% if l.scored %}scored{% else %}awaiting score{% endif %}</span>
+    </a></li>
     {% endfor %}
   </ul>
 </section>
