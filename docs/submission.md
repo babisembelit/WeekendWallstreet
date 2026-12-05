@@ -89,8 +89,8 @@ CoinGecko is the only data source. All three prices behind every forecast and sc
 price is the xStock's own whichever side of the pool it sits on. Pool discovery uses
 `/onchain/networks/solana/tokens/{mint}/pools`, and live depth uses
 `/onchain/networks/solana/pools/{pool}`. Every response is stored before it is parsed,
-so each number on the site traces back to the API bytes behind it. About 390,000 hourly
-candles were fetched for the backtest. Details: README, *CoinGecko usage*.
+so each number on the site traces back to the API bytes behind it. About 450,000 hourly
+candles were fetched for the backtest, from the 294 of 311 pools that had trades. Details: README, *CoinGecko usage*.
 
 ### How it uses Solana
 

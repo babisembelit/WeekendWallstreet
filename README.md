@@ -316,7 +316,8 @@ How the calls are made:
   exponential backoff on 429 and 5xx that honours `Retry-After`.
 - **Incremental.** `backtest fetch` records how far each pool's history is complete
   (`pool_history`) and resumes from there. The full history since the xStocks launch
-  (27 Jun 2025) is about 390,000 hourly candles across 311 pools of 107 stocks.
+  (27 Jun 2025) to the end of the holdout is about 450,000 hourly candles: 311 pools of
+  107 stocks were fetched, and 294 pools (104 stocks) had trades to return.
 - **Recorded for replay.** `data/replay/2026-11-20.json` holds one weekend's responses,
   so `wws replay --fixture` reproduces it with no key (see *Try it*).
 
