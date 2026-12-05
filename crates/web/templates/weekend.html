@@ -24,26 +24,39 @@
   </p>
   <h1>Weekend of {{ crate::fmt::day(w.friday_date) }}</h1>
   {% if scored %}
-  <p class="lede">
+  {% let sk = all.skill() %}
+  <p class="lead">{% if self.beat_naive() %}The weekend prices beat the naive guess: skill <strong class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</strong>, direction right on <strong>{{ all.hits }} of {{ all.with_direction }}</strong> stocks.{% else %}The weekend prices did not beat the naive guess this time: skill <span class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</span>, direction right on {{ all.hits }} of {{ all.with_direction }} stocks.{% endif %}</p>
+  <p class="lede sub">
     Each stock's weekend move on Solana (ĝ), frozen at the Sunday cutoff, against where its token
     re-pegged after Monday's open (g). The naive guess is "no move" (g&nbsp;=&nbsp;0); skill above
     zero beats it.
   </p>
   {% else %}
-  <p class="lede">
+  <p class="lead"><strong class="pass">{{ n_signal }} of {{ rows.len() }}</strong> weekend prices passed every trust gate. Read those as a preview of Monday{% if n_noise > 0 %}; treat the other {{ n_noise }} as noise{% endif %}.{% if n_mixed > 0 %} {{ n_mixed }} more passed the gates but have a weak track record.{% endif %}</p>
+  <p class="lede sub">
     How far each tokenized stock moved on Solana while its market was shut. Mint and redeem
     resume at Monday's open, and arbitrage pulls each token back to its stock. Signal rows are the
     ones whose weekend trading passed every trust gate.
   </p>
   {% endif %}
-  <dl class="times">
-    <div><dt>Friday close (T_F)</dt><dd>{{ crate::fmt::et(w.friday_close_at) }}</dd></div>
-    <div><dt>Sunday cutoff (T_S)</dt><dd>{{ crate::fmt::et(w.cutoff_at) }}</dd></div>
-    <div><dt>{% if scored %}Scored at (T_M){% else %}To be scored at (T_M){% endif %}</dt><dd>{{ crate::fmt::oet(w.t_m_at) }}</dd></div>
-    {% if w.published_at.is_some() %}
-    <div><dt>Frozen</dt><dd>{{ crate::fmt::oet(w.published_at) }}</dd></div>
-    {% endif %}
-  </dl>
+  <ol class="strip" aria-label="This weekend so far">
+    <li class="done">
+      <span class="badge">{% call m::check() %}{% endcall %}</span>
+      <div><p class="t"><span class="vh">Done: </span>Weekend priced</p><p class="when">{{ crate::fmt::step(w.friday_close_at) }}</p><p class="sub">to {{ crate::fmt::step(w.cutoff_at) }} cutoff</p></div>
+    </li>
+    <li class="done">
+      <span class="badge">{% call m::check() %}{% endcall %}</span>
+      {% if w.is_live() %}
+      <div><p class="t"><span class="vh">Done: </span>Forecast frozen</p><p class="when">{{ crate::fmt::step(self.frozen_at()) }}</p><p class="sub">{% if w.anchor.is_some() %}fingerprint written on Solana{% else %}fingerprint pending{% endif %}</p></div>
+      {% else %}
+      <div><p class="t"><span class="vh">Done: </span>Forecast</p><p class="when">{{ crate::fmt::step(w.cutoff_at) }}</p><p class="sub">backtested from cutoff prices</p></div>
+      {% endif %}
+    </li>
+    <li class="{% if scored %}done{% else %}next{% endif %}">
+      <span class="badge">{% if scored %}{% call m::check() %}{% endcall %}{% else %}3{% endif %}</span>
+      <div><p class="t"><span class="vh">{% if scored %}Done: {% else %}Next: {% endif %}</span>Scored</p><p class="when">{{ crate::fmt::step(self.scored_at()) }}</p><p class="sub">against the token after the open</p></div>
+    </li>
+  </ol>
   {% if let Some(a) = w.anchor %}
   <p class="anchor">
     Fingerprint <code title="{{ a.scheme }} sha256:{{ a.hash }}">sha256 {{ a.short_hash() }}…</code>
@@ -92,6 +105,7 @@
     token went back to its Friday price.</span>
     <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a>
   </figcaption>
+  {% call m::embed(self.embed_src(), self.embed_alt()) %}{% endcall %}
 </figure>
 {% endif %}
 {% else %}

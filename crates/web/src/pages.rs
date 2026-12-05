@@ -2,10 +2,13 @@
 //! server render the same pages.
 
 use askama::Template;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 
 use crate::chart;
 use crate::model::{Row, Scorecard, StockHistory, StockPeriod, Summary, Weekend};
+
+/// The public address, for embed snippets that are pasted elsewhere.
+pub const SITE_URL: &str = "https://app.weekendwallstreet.workers.dev";
 
 /// Links in the weekend switcher.
 #[derive(Debug, Clone)]
@@ -73,6 +76,36 @@ impl WeekendPage {
         self.w.period().as_str()
     }
 
+    /// When the weekend is (or will be) scored. T_M is stored with the weekend;
+    /// if it is ever missing, fall back to 90 minutes after the open (11:00 ET).
+    pub fn scored_at(&self) -> DateTime<Utc> {
+        self.w
+            .t_m_at
+            .unwrap_or(self.w.monday_open_at + TimeDelta::minutes(90))
+    }
+
+    /// Skill above zero: the weekend prices beat "no move".
+    pub fn beat_naive(&self) -> bool {
+        self.all.skill().is_some_and(|s| s > 0.0)
+    }
+
+    /// When the live forecast was frozen (the cutoff if not recorded).
+    pub fn frozen_at(&self) -> DateTime<Utc> {
+        self.w.published_at.unwrap_or(self.w.cutoff_at)
+    }
+
+    /// The `<img>` address of this weekend's standalone chart (scored weekends only).
+    pub fn embed_src(&self) -> String {
+        format!("{SITE_URL}/embed/weekends/{}.svg", self.w.friday_date)
+    }
+
+    pub fn embed_alt(&self) -> String {
+        format!(
+            "Weekend Wall Street: forecast against outcome, weekend of {}",
+            self.w.friday_date
+        )
+    }
+
     pub fn counts(&self) -> (usize, usize, usize) {
         let n = |l: &str| self.rows.iter().filter(|r| r.label == l).count();
         (n("signal"), n("mixed"), n("noise"))
@@ -114,6 +147,17 @@ impl StockPage {
             periods,
             chart_svg,
         }
+    }
+
+    pub fn embed_src(&self) -> String {
+        format!("{SITE_URL}/embed/stocks/{}.svg", self.h.symbol)
+    }
+
+    pub fn embed_alt(&self) -> String {
+        format!(
+            "Weekend Wall Street: {} forecast against outcome",
+            self.h.symbol
+        )
     }
 }
 

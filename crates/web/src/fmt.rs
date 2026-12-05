@@ -86,6 +86,12 @@ pub fn oet(t: impl Borrow<Option<DateTime<Utc>>>) -> String {
     t.as_ref().map(et).unwrap_or_else(|| "–".into())
 }
 
+/// "Fri 4 Dec 16:00 ET": a step on the weekend's timeline (24-hour, no year).
+pub fn step(t: impl Borrow<DateTime<Utc>>) -> String {
+    let t = t.borrow().with_timezone(&New_York);
+    format!("{} ET", t.format("%a %-d %b %H:%M"))
+}
+
 /// "Fri 20 Nov 2026"
 pub fn day(d: impl Borrow<NaiveDate>) -> String {
     let d = d.borrow();
@@ -133,5 +139,6 @@ mod tests {
         assert_eq!(rate(Some(0.714)), "71.4%");
         let t: DateTime<Utc> = "2026-11-23T01:00:00Z".parse().unwrap();
         assert_eq!(et(t), "Sun 22 Nov 2026, 8:00 pm ET");
+        assert_eq!(step(t), "Sun 22 Nov 20:00 ET");
     }
 }

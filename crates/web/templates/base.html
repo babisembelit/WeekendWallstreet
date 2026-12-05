@@ -75,6 +75,17 @@
       last=y;
     },{passive:true});
   })();
+  document.querySelectorAll("[data-copy]").forEach(function(b){
+    if(!navigator.clipboard)return;
+    var s=b.querySelector("span"),code=b.parentNode.querySelector("code"),t;
+    b.hidden=false;
+    b.addEventListener("click",function(){
+      navigator.clipboard.writeText(code.textContent).then(function(){
+        s.textContent="Copied";clearTimeout(t);
+        t=setTimeout(function(){s.textContent="Copy"},1600);
+      });
+    });
+  });
   document.querySelectorAll("[data-fold]").forEach(function(f){
     var b=f.querySelector(".fold-btn"),st=f.querySelector(".fold-status"),c=f.querySelector(".fold-ctl");
     if(!b)return;

@@ -9,3 +9,15 @@
 {% macro failed(r) %}{% if let Some(g) = r.failed_gates %}{% if !g.is_empty() %}<p class="failed">Failed: {{ g.join(", ").replace("_", " ") }}</p>{% endif %}{% endif %}{% endmacro %}
 
 {% macro down() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>{% endmacro %}
+
+{% macro check() %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{% endmacro %}
+
+{% macro embed(src, alt) %}<details class="embed">
+    <summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>Embed this chart</summary>
+    <p class="embed-note">Paste into a post or page. The image updates if the data does, and carries the CoinGecko attribution.</p>
+    <div class="embed-row">
+      <code>&lt;img src="{{ src }}" alt="{{ alt }}" width="640"&gt;</code>
+      <button type="button" class="copy-btn" data-copy hidden><span aria-live="polite">Copy</span></button>
+    </div>
+    <a class="embed-open" href="{{ src }}">Open the SVG</a>
+  </details>{% endmacro %}
