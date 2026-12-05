@@ -9,6 +9,7 @@
 {% endblock %}
 {% block content %}
 <section class="hero">
+  <p class="crumbs"><a href="/scorecard">Scorecard</a> / {{ h.symbol }}</p>
   <p class="eyebrow">Stock · {{ h.ticker }}</p>
   <h1>{{ h.name }} <span class="sym-title">{{ h.symbol }}</span></h1>
   <p class="lede">
@@ -77,10 +78,10 @@
           <span class="name">{% if e.kind == "live" %}Live{% else %}Backtested{% endif %} · {{ e.period }}</span>
         </th>
         <td><span class="label {{ e.row.label }}">{{ e.row.label }}</span>{% call m::gates(e.row) %}{% endcall %}</td>
-        <td class="num">{{ crate::fmt::usd(e.row.t_f) }}</td>
-        <td class="num">{{ crate::fmt::usd(e.row.t_s) }}</td>
+        <td class="num">${{ crate::fmt::usd(e.row.t_f) }}</td>
+        <td class="num">${{ crate::fmt::usd(e.row.t_s) }}</td>
         <td class="num {{ crate::fmt::sign_class_of(e.row.implied_gap) }}">{{ crate::fmt::pct(e.row.implied_gap) }}</td>
-        <td class="num {% if e.row.t_m.is_none() %}muted{% endif %}">{{ crate::fmt::ousd(e.row.t_m) }}</td>
+        <td class="num {% if e.row.t_m.is_none() %}muted{% endif %}">{% if e.row.t_m.is_some() %}${% endif %}{{ crate::fmt::ousd(e.row.t_m) }}</td>
         <td class="num {{ crate::fmt::sign_class(e.row.actual_gap) }}">{{ crate::fmt::opct(e.row.actual_gap) }}</td>
         <td class="num {% if e.row.abs_error.is_none() %}muted{% endif %}">{{ crate::fmt::rate(e.row.abs_error) }}</td>
         <td>{% call m::hit(e.row) %}{% endcall %}</td>

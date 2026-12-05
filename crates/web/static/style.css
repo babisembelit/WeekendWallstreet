@@ -96,8 +96,11 @@ header nav a[aria-current="page"] { color: var(--ink); background: var(--chip); 
 :root[data-theme="dark"] .theme-toggle .sun { display: block; }
 :root[data-theme="dark"] .theme-toggle .moon { display: none; }
 @media (max-width: 720px) {
-  header nav { order: 3; width: 100%; overflow-x: auto; }
+  header nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .divider { display: none; }
+}
+@media (max-width: 380px) {
+  header nav a { padding: 10px 8px; font-size: 13.5px; }
 }
 
 /* ---------- Footer ---------- */
@@ -111,7 +114,10 @@ footer.site .attribution a { color: var(--ink); font-weight: 500; }
 .hero > * { margin: 0; }
 .eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .lede { color: var(--muted); max-width: 44rem; font-size: clamp(15px, 2.4vw, 17px); text-wrap: pretty; margin: 0; }
-.sym-title { font-family: var(--mono); font-size: .5em; color: var(--muted); font-weight: 500; vertical-align: middle; letter-spacing: 0; }
+.sym-title { display: inline-block; font-family: var(--mono); font-size: 14px; color: var(--muted); font-weight: 500; vertical-align: middle; letter-spacing: 0; background: var(--chip); padding: 3px 10px; border-radius: 8px; }
+.crumbs { font-size: 13px; color: var(--muted); }
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs a:hover { color: var(--ink); text-decoration: underline; }
 
 /* ---------- Tags and pills ---------- */
 .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; line-height: 1.5; padding: 2px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
@@ -127,7 +133,7 @@ footer.site .attribution a { color: var(--ink); font-weight: 500; }
 /* ---------- Time chips and fingerprint ---------- */
 .times { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
 .times div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
-.times div { flex: 0 1 auto; }
+.times div { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 .times dt { color: var(--muted); white-space: nowrap; }
 .times dd { margin: 0; font-weight: 600; text-align: right; white-space: nowrap; }
 @media (max-width: 600px) { .times div { flex: 1 1 100%; } }

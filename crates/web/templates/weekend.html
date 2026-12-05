@@ -130,11 +130,11 @@
       <tr>
         <th scope="row"><a class="sym stretch" href="/stocks/{{ r.symbol }}">{{ r.symbol }}</a><span class="name">{{ r.name }}</span></th>
         <td><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::gates(r) %}{% endcall %}</td>
-        <td class="num">{{ crate::fmt::usd(r.t_f) }}</td>
-        <td class="num">{{ crate::fmt::usd(r.t_s) }}</td>
+        <td class="num">${{ crate::fmt::usd(r.t_f) }}</td>
+        <td class="num">${{ crate::fmt::usd(r.t_s) }}</td>
         <td class="num {{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</td>
         {% if scored %}
-        <td class="num {% if r.t_m.is_none() %}muted{% endif %}">{{ crate::fmt::ousd(r.t_m) }}</td>
+        <td class="num {% if r.t_m.is_none() %}muted{% endif %}">{% if r.t_m.is_some() %}${% endif %}{{ crate::fmt::ousd(r.t_m) }}</td>
         <td class="num {{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</td>
         <td class="num {% if r.abs_error.is_none() %}muted{% endif %}">{{ crate::fmt::rate(r.abs_error) }}</td>
         <td>{% call m::hit(r) %}{% endcall %}</td>
