@@ -9,7 +9,7 @@
 {% endblock %}
 {% block content %}
 <section class="hero">
-  <p class="crumbs"><a href="/scorecard">Scorecard</a> / {{ h.symbol }}</p>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/scorecard">Scorecard</a> / <span aria-current="page">{{ h.symbol }}</span></nav>
   <p class="eyebrow">Stock · {{ h.ticker }}</p>
   <h1>{{ h.name }} <span class="sym-title">{{ h.symbol }}</span></h1>
   <p class="lede">
