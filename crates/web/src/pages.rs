@@ -53,7 +53,10 @@ impl WeekendPage {
         let chart_svg = w.is_scored().then(|| {
             chart::forecast_vs_outcome(
                 &w.rows,
-                &format!("Forecast against outcome, weekend of {}", w.friday_date),
+                &format!(
+                    "Forecast against outcome, weekend of {}",
+                    crate::fmt::date(w.friday_date)
+                ),
             )
         });
         WeekendPage {
@@ -100,10 +103,7 @@ impl WeekendPage {
     }
 
     pub fn embed_alt(&self) -> String {
-        format!(
-            "Weekend Wall Street: forecast against outcome, weekend of {}",
-            self.w.friday_date
-        )
+        crate::fmt::weekend_chart_title(self.w.friday_date)
     }
 
     pub fn counts(&self) -> (usize, usize, usize) {

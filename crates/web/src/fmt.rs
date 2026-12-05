@@ -98,6 +98,19 @@ pub fn day(d: impl Borrow<NaiveDate>) -> String {
     d.format("%a %-d %b %Y").to_string()
 }
 
+/// "9 Oct 2026": a date inside a sentence or a chart title.
+pub fn date(d: impl Borrow<NaiveDate>) -> String {
+    d.borrow().format("%-d %b %Y").to_string()
+}
+
+/// The title of a weekend's chart, in the SVG and in the embed snippet's alt.
+pub fn weekend_chart_title(d: impl Borrow<NaiveDate>) -> String {
+    format!(
+        "Weekend Wall Street: weekend of {}, forecast against outcome",
+        date(d)
+    )
+}
+
 /// Thousands separators for a string of digits.
 fn group(int: &str) -> String {
     let mut grouped = String::new();

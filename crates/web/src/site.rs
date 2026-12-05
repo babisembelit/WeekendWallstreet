@@ -141,10 +141,7 @@ pub fn embed_weekend(weekend: Loaded<Option<Weekend>>) -> Response {
         Ok(Some(w)) if w.is_scored() => svg_response(crate::chart::standalone(
             &crate::chart::forecast_vs_outcome(
                 &w.rows,
-                &format!(
-                    "Weekend Wall Street: forecast against outcome, weekend of {}",
-                    w.friday_date
-                ),
+                &crate::fmt::weekend_chart_title(w.friday_date),
             ),
         )),
         Ok(_) => svg_not_found(),
