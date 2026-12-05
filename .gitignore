@@ -15,6 +15,10 @@ node_modules/
 # Private planning docs (PRD/TRD/TDD); never pushed
 /docs/private/
 
+# Submission working files: form draft and social media assets
+/docs/submission-form.md
+/docs/x-media/
+
 # Local outputs
 /reports/
 *.log
@@ -27,4 +31,5 @@ node_modules/
 # Local agent skills (installed with npx skills)
 /.agents/
 /.claude/skills/
+/.claude/settings.local.json
 /skills-lock.json
