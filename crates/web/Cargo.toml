@@ -39,3 +39,4 @@ axum = { version = "0.8", default-features = false, features = ["json"] }
 worker = { version = "0.9", features = ["http", "axum", "tokio-postgres"] }
 tokio-postgres = { version = "0.7", default-features = false, features = ["js"] }
 tower-service = "0.3"
+futures-util = { version = "0.3", default-features = false }

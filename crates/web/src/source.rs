@@ -80,6 +80,17 @@ mod pg {
         .await
     }
 
+    /// The newest weekend, without first loading the list of weekends.
+    pub async fn latest(client: &Client) -> Result<Vec<Weekend>, String> {
+        load(
+            client,
+            "$1::text is null and w.friday_date = (select max(w2.friday_date)
+                 from pick p2 join weekends w2 on w2.id = p2.weekend_id)",
+            None,
+        )
+        .await
+    }
+
     /// Every weekend that has a forecast for one stock (symbol, any case),
     /// each holding just that stock's row. Newest first.
     pub async fn stock_weekends(client: &Client, symbol: &str) -> Result<Vec<Weekend>, String> {

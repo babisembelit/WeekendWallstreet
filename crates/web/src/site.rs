@@ -16,8 +16,16 @@ use crate::pages::{
 
 pub type Loaded<T> = Result<T, String>;
 
+/// Browsers may keep a good page or JSON answer this long. The data changes a
+/// few times a week (Monday forecast and scoring), so two minutes is harmless
+/// and makes going back and forth between pages instant.
+pub const BROWSER_CACHE: &str = "public, max-age=120";
+
 pub fn page<T: Template>(status: StatusCode, t: &T) -> Response {
     match t.render() {
+        Ok(html) if status == StatusCode::OK => {
+            (status, [(header::CACHE_CONTROL, BROWSER_CACHE)], Html(html)).into_response()
+        }
         Ok(html) => (status, Html(html)).into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -78,7 +86,14 @@ pub fn api_stock(symbol: &str, weekends: Loaded<Vec<Weekend>>) -> Response {
                 "weekends": h.entries,
                 "source": SOURCE,
             });
-            ([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(body)).into_response()
+            (
+                [
+                    (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                    (header::CACHE_CONTROL, BROWSER_CACHE),
+                ],
+                Json(body),
+            )
+                .into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -227,7 +242,14 @@ pub fn api_weekend(weekend: Loaded<Option<Weekend>>) -> Response {
                 source: SOURCE,
                 weekend: w,
             };
-            ([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(body)).into_response()
+            (
+                [
+                    (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                    (header::CACHE_CONTROL, BROWSER_CACHE),
+                ],
+                Json(body),
+            )
+                .into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,

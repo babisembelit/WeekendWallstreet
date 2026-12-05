@@ -1,5 +1,6 @@
 //! Cloudflare Worker entry point: an Axum router inside the fetch handler.
-//! Each request opens one connection through Hyperdrive (which pools them).
+//! A request that misses the in-memory cache opens one connection through
+//! Hyperdrive (which pools them).
 
 use axum::{
     extract::{Path, State},
@@ -12,7 +13,9 @@ use chrono::NaiveDate;
 use tokio_postgres::Client;
 use worker::{event, send::SendWrapper, Context, Env, HttpRequest};
 
-use crate::pages::{DbProbe, ProbePage};
+use crate::model::Weekend;
+use crate::pages::{DbProbe, ProbePage, WeekendLink};
+use crate::site::Loaded;
 use crate::{site, source};
 
 /// Hyperdrive binding name, see wrangler.toml.
@@ -56,19 +59,8 @@ async fn fetch(
 
 #[worker::send]
 async fn home(State(state): State<AppState>) -> Response {
-    let client = match connect(&state.env).await {
-        Ok(c) => c,
-        Err(e) => return site::weekend(Err(e), Ok(None)),
-    };
-    let links = source::weekend_links(&client).await;
-    let latest = match &links {
-        Ok(l) => match l.first() {
-            Some(first) => one(&client, first.friday_date).await,
-            None => Ok(None),
-        },
-        Err(e) => Err(e.clone()),
-    };
-    site::weekend(links, latest)
+    let (links, w) = with_links(&state.env, Query::Latest).await;
+    site::weekend(links, w)
 }
 
 #[worker::send]
@@ -76,37 +68,18 @@ async fn weekend(State(state): State<AppState>, Path(date): Path<String>) -> Res
     let Ok(date) = date.parse::<NaiveDate>() else {
         return site::not_found();
     };
-    let client = match connect(&state.env).await {
-        Ok(c) => c,
-        Err(e) => return site::weekend(Err(e), Ok(None)),
-    };
-    let links = source::weekend_links(&client).await;
-    let w = one(&client, date).await;
+    let (links, w) = with_links(&state.env, Query::Date(date)).await;
     site::weekend(links, w)
 }
 
 #[worker::send]
 async fn scorecard(State(state): State<AppState>) -> Response {
-    let ws = match connect(&state.env).await {
-        Ok(client) => source::weekends(&client, None).await,
-        Err(e) => Err(e),
-    };
-    site::scorecard(ws)
+    site::scorecard(weekends(&state.env, &Query::All).await)
 }
 
 #[worker::send]
 async fn api_latest(State(state): State<AppState>) -> Response {
-    let w = match connect(&state.env).await {
-        Ok(client) => match source::weekend_links(&client).await {
-            Ok(l) => match l.first() {
-                Some(first) => one(&client, first.friday_date).await,
-                None => Ok(None),
-            },
-            Err(e) => Err(e),
-        },
-        Err(e) => Err(e),
-    };
-    site::api_weekend(w)
+    site::api_weekend(first(weekends(&state.env, &Query::Latest).await))
 }
 
 #[worker::send]
@@ -114,11 +87,7 @@ async fn api_weekend(State(state): State<AppState>, Path(date): Path<String>) ->
     let Ok(date) = date.parse::<NaiveDate>() else {
         return site::api_weekend(Ok(None));
     };
-    let w = match connect(&state.env).await {
-        Ok(client) => one(&client, date).await,
-        Err(e) => Err(e),
-    };
-    site::api_weekend(w)
+    site::api_weekend(first(weekends(&state.env, &Query::Date(date)).await))
 }
 
 #[worker::send]
@@ -127,11 +96,7 @@ async fn embed_weekend(State(state): State<AppState>, Path(file): Path<String>) 
     else {
         return site::not_found();
     };
-    let w = match connect(&state.env).await {
-        Ok(client) => one(&client, date).await,
-        Err(e) => Err(e),
-    };
-    site::embed_weekend(w)
+    site::embed_weekend(first(weekends(&state.env, &Query::Date(date)).await))
 }
 
 #[worker::send]
@@ -139,10 +104,7 @@ async fn embed_stock(State(state): State<AppState>, Path(file): Path<String>) ->
     let Some(symbol) = site::strip_ext(&file, ".svg").filter(|s| site::valid_symbol(s)) else {
         return site::not_found();
     };
-    let ws = match connect(&state.env).await {
-        Ok(client) => source::stock_weekends(&client, symbol).await,
-        Err(e) => Err(e),
-    };
+    let ws = weekends(&state.env, &Query::Stock(symbol.to_ascii_uppercase())).await;
     site::embed_stock(symbol, ws)
 }
 
@@ -151,10 +113,7 @@ async fn stock(State(state): State<AppState>, Path(symbol): Path<String>) -> Res
     if !site::valid_symbol(&symbol) {
         return site::not_found();
     }
-    let ws = match connect(&state.env).await {
-        Ok(client) => source::stock_weekends(&client, &symbol).await,
-        Err(e) => Err(e),
-    };
+    let ws = weekends(&state.env, &Query::Stock(symbol.to_ascii_uppercase())).await;
     site::stock(&symbol, ws)
 }
 
@@ -163,18 +122,144 @@ async fn api_stock(State(state): State<AppState>, Path(symbol): Path<String>) ->
     if !site::valid_symbol(&symbol) {
         return site::api_stock(&symbol, Ok(Vec::new()));
     }
-    let ws = match connect(&state.env).await {
-        Ok(client) => source::stock_weekends(&client, &symbol).await,
-        Err(e) => Err(e),
-    };
+    let ws = weekends(&state.env, &Query::Stock(symbol.to_ascii_uppercase())).await;
     site::api_stock(&symbol, ws)
 }
 
-async fn one(client: &Client, date: NaiveDate) -> Result<Option<crate::model::Weekend>, String> {
-    Ok(source::weekends(client, Some(date))
-        .await?
-        .into_iter()
-        .next())
+/// What a page needs from the database. Each has its own cache key.
+enum Query {
+    All,
+    Latest,
+    Date(NaiveDate),
+    /// Upper-cased symbol (the SQL compares upper-cased, so the result is the same).
+    Stock(String),
+}
+
+impl Query {
+    fn key(&self) -> String {
+        match self {
+            Query::All => "all".into(),
+            Query::Latest => "latest".into(),
+            Query::Date(d) => format!("w:{d}"),
+            Query::Stock(s) => format!("s:{s}"),
+        }
+    }
+
+    async fn fetch(&self, client: &Client) -> Loaded<Vec<Weekend>> {
+        let r = match self {
+            Query::All => source::weekends(client, None).await,
+            Query::Latest => source::latest(client).await,
+            Query::Date(d) => source::weekends(client, Some(*d)).await,
+            Query::Stock(s) => source::stock_weekends(client, s).await,
+        };
+        if let Ok(v) = &r {
+            memo::put_weekends(self.key(), v.clone());
+        }
+        r
+    }
+}
+
+fn first(ws: Loaded<Vec<Weekend>>) -> Loaded<Option<Weekend>> {
+    ws.map(|v| v.into_iter().next())
+}
+
+/// Weekends for `q`, from memory when fresh, else from Neon.
+async fn weekends(env: &Env, q: &Query) -> Loaded<Vec<Weekend>> {
+    if let Some(v) = memo::weekends(&q.key()) {
+        return Ok(v);
+    }
+    let client = connect(env).await?;
+    q.fetch(&client).await
+}
+
+/// The weekend switcher's links plus one weekend. On a miss both queries go
+/// out together on one connection, so the page waits for one round trip.
+async fn with_links(env: &Env, q: Query) -> (Loaded<Vec<WeekendLink>>, Loaded<Option<Weekend>>) {
+    let links = memo::links();
+    let ws = memo::weekends(&q.key());
+    if let (Some(l), Some(w)) = (&links, &ws) {
+        return (Ok(l.clone()), Ok(w.first().cloned()));
+    }
+    let client = match connect(env).await {
+        Ok(c) => c,
+        Err(e) => return (Err(e.clone()), Err(e)),
+    };
+    let lf = async {
+        match links {
+            Some(l) => Ok(l),
+            None => {
+                let r = source::weekend_links(&client).await;
+                if let Ok(l) = &r {
+                    memo::put_links(l.clone());
+                }
+                r
+            }
+        }
+    };
+    let wf = async {
+        match ws {
+            Some(w) => Ok(w),
+            None => q.fetch(&client).await,
+        }
+    };
+    let (l, w) = futures_util::future::join(lf, wf).await;
+    (l, first(w))
+}
+
+/// Query results kept in this Worker isolate's memory for a minute. Cloudflare's
+/// page cache does nothing on workers.dev addresses, so this is the cache: a
+/// visitor clicking around is served from memory instead of a trip to Neon in
+/// Ohio. Errors are never kept.
+mod memo {
+    use std::{cell::RefCell, collections::HashMap};
+
+    use crate::model::Weekend;
+    use crate::pages::WeekendLink;
+
+    const TTL_MS: u64 = 60_000;
+    /// Junk dates that 404 are cached too; clear rather than grow without bound.
+    const MAX_KEYS: usize = 400;
+
+    thread_local! {
+        static LINKS: RefCell<Option<(u64, Vec<WeekendLink>)>> = const { RefCell::new(None) };
+        static WEEKENDS: RefCell<HashMap<String, (u64, Vec<Weekend>)>> = RefCell::new(HashMap::new());
+    }
+
+    fn now() -> u64 {
+        worker::Date::now().as_millis()
+    }
+
+    fn fresh(at: u64) -> bool {
+        now().saturating_sub(at) < TTL_MS
+    }
+
+    pub fn links() -> Option<Vec<WeekendLink>> {
+        LINKS.with(|c| match &*c.borrow() {
+            Some((at, v)) if fresh(*at) => Some(v.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn put_links(v: Vec<WeekendLink>) {
+        LINKS.with(|c| *c.borrow_mut() = Some((now(), v)));
+    }
+
+    pub fn weekends(key: &str) -> Option<Vec<Weekend>> {
+        WEEKENDS.with(|c| match c.borrow().get(key) {
+            Some((at, v)) if fresh(*at) => Some(v.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn put_weekends(key: String, v: Vec<Weekend>) {
+        WEEKENDS.with(|c| {
+            let mut m = c.borrow_mut();
+            if m.len() >= MAX_KEYS {
+                m.clear();
+            }
+            m.insert(key, (now(), v));
+        });
+    }
 }
 
 #[worker::send]
