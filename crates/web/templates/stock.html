@@ -13,8 +13,8 @@
   <p class="eyebrow">Stock · {{ h.ticker }}</p>
   <h1>{{ h.name }} <span class="sym-title">{{ h.symbol }}</span></h1>
   <p class="lede">
-    Every weekend this token has a forecast for: its weekend move on Solana (ĝ) against where it
-    re-pegged after Monday's open (g). Backtested weekends are labelled as such.
+    Every weekend this token has a forecast for: its weekend move on Solana (the forecast) against
+    the actual move, to where it re-pegged after Monday's open. Backtested weekends are labelled as such.
   </p>
 </section>
 
@@ -60,14 +60,14 @@
     <thead>
       <tr>
         <th scope="col">Weekend</th>
-        <th scope="col">Trust</th>
-        <th scope="col" class="num">T_F</th>
-        <th scope="col" class="num">T_S</th>
-        <th scope="col" class="num">Forecast ĝ</th>
-        <th scope="col" class="num">T_M</th>
-        <th scope="col" class="num">Outcome g</th>
-        <th scope="col" class="num">Error</th>
-        <th scope="col">Direction</th>
+        {% call m::th("trust", "Trust", "Signal: the weekend price passed every trust gate (enough trading, pools that agree, fresh prices). Noise: too thin or stale to trust.", false) %}{% endcall %}
+        {% call m::th("fri", "Friday close", "The token's price on Solana when the stock market closed on Friday (4 pm ET, earlier on short days).", true) %}{% endcall %}
+        {% call m::th("sun", "Sunday price", "The token's price at the Sunday 8 pm ET cutoff, after a weekend of trading on Solana.", true) %}{% endcall %}
+        {% call m::th("fc", "Forecast", "How far the token moved from the Friday close to the Sunday price. We read it as where Monday will land.", true) %}{% endcall %}
+        {% call m::th("mon", "Monday price", "The token's price after Monday's open: the close of the 10–11 am ET hour, once arbitrage has pulled it back to its stock.", true) %}{% endcall %}
+        {% call m::th("act", "Actual move", "How far the token really moved from the Friday close to the Monday price.", true) %}{% endcall %}
+        {% call m::th("err", "Error", "How far the forecast was from the actual move, in percentage points. Smaller is better.", true) %}{% endcall %}
+        {% call m::th("dir", "Direction", "Right if the forecast and the actual move went the same way. Moves under 0.25% count as Flat.", false) %}{% endcall %}
         <th scope="col" class="chev"></th>
       </tr>
     </thead>
@@ -100,8 +100,8 @@
         <span class="right"><span class="label {{ e.row.label }}">{{ e.row.label }}</span>{% call m::chevron() %}{% endcall %}</span>
       </div>
       <dl>
-        <div><dt>Forecast ĝ</dt><dd class="{{ crate::fmt::sign_class_of(e.row.implied_gap) }}">{{ crate::fmt::pct(e.row.implied_gap) }}</dd></div>
-        <div><dt>Outcome g</dt><dd class="{{ crate::fmt::sign_class(e.row.actual_gap) }}">{{ crate::fmt::opct(e.row.actual_gap) }}</dd></div>
+        <div><dt>Forecast</dt><dd class="{{ crate::fmt::sign_class_of(e.row.implied_gap) }}">{{ crate::fmt::pct(e.row.implied_gap) }}</dd></div>
+        <div><dt>Actual move</dt><dd class="{{ crate::fmt::sign_class(e.row.actual_gap) }}">{{ crate::fmt::opct(e.row.actual_gap) }}</dd></div>
         <div><dt>Error</dt><dd>{{ crate::fmt::rate(e.row.abs_error) }}</dd></div>
         <div><dt>Direction</dt><dd>{% call m::hit(e.row) %}{% endcall %}</dd></div>
       </dl>

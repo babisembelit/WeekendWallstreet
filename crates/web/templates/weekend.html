@@ -27,9 +27,9 @@
   {% let sk = all.skill() %}
   <p class="lead">{% if self.beat_naive() %}The weekend prices beat the naive guess: skill <strong class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</strong>, direction right on <strong>{{ all.hits }} of {{ all.with_direction }}</strong> stocks.{% else %}The weekend prices did not beat the naive guess this time: skill <span class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</span>, direction right on {{ all.hits }} of {{ all.with_direction }} stocks.{% endif %}</p>
   <p class="lede sub">
-    Each stock's weekend move on Solana (ĝ), frozen at the Sunday cutoff, against where its token
-    re-pegged after Monday's open (g). The naive guess is "no move" (g&nbsp;=&nbsp;0); skill above
-    zero beats it.
+    Each stock's forecast is its token's weekend move on Solana, frozen at the Sunday cutoff. It is
+    scored against the actual move, to where the token re-pegged after Monday's open. The naive guess
+    is "no move"; skill above zero beats it.
   </p>
   {% else %}
   <p class="lead"><strong class="pass">{{ n_signal }} of {{ rows.len() }}</strong> weekend prices passed every trust gate. Read those as a preview of Monday{% if n_noise > 0 %}; treat the other {{ n_noise }} as noise{% endif %}.{% if n_mixed > 0 %} {{ n_mixed }} more passed the gates but have a weak track record.{% endif %}</p>
@@ -126,15 +126,15 @@
     <thead>
       <tr>
         <th scope="col">Stock</th>
-        <th scope="col">Trust</th>
-        <th scope="col" class="num">T_F</th>
-        <th scope="col" class="num">T_S</th>
-        <th scope="col" class="num">Forecast ĝ</th>
+        {% call m::th("trust", "Trust", "Signal: the weekend price passed every trust gate (enough trading, pools that agree, fresh prices). Noise: too thin or stale to trust.", false) %}{% endcall %}
+        {% call m::th("fri", "Friday close", "The token's price on Solana when the stock market closed on Friday (4 pm ET, earlier on short days).", true) %}{% endcall %}
+        {% call m::th("sun", "Sunday price", "The token's price at the Sunday 8 pm ET cutoff, after a weekend of trading on Solana.", true) %}{% endcall %}
+        {% call m::th("fc", "Forecast", "How far the token moved from the Friday close to the Sunday price. We read it as where Monday will land.", true) %}{% endcall %}
         {% if scored %}
-        <th scope="col" class="num">T_M</th>
-        <th scope="col" class="num">Outcome g</th>
-        <th scope="col" class="num">Error</th>
-        <th scope="col">Direction</th>
+        {% call m::th("mon", "Monday price", "The token's price after Monday's open: the close of the 10–11 am ET hour, once arbitrage has pulled it back to its stock.", true) %}{% endcall %}
+        {% call m::th("act", "Actual move", "How far the token really moved from the Friday close to the Monday price.", true) %}{% endcall %}
+        {% call m::th("err", "Error", "How far the forecast was from the actual move, in percentage points. Smaller is better.", true) %}{% endcall %}
+        {% call m::th("dir", "Direction", "Right if the forecast and the actual move went the same way. Moves under 0.25% count as Flat.", false) %}{% endcall %}
         {% endif %}
         <th scope="col" class="chev"></th>
       </tr>
@@ -167,14 +167,14 @@
         <span class="right"><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::chevron() %}{% endcall %}</span>
       </div>
       <dl>
-        <div><dt>Forecast ĝ</dt><dd class="{{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</dd></div>
+        <div><dt>Forecast</dt><dd class="{{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</dd></div>
         {% if scored %}
-        <div><dt>Outcome g</dt><dd class="{{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</dd></div>
+        <div><dt>Actual move</dt><dd class="{{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</dd></div>
         <div><dt>Error</dt><dd>{{ crate::fmt::rate(r.abs_error) }}</dd></div>
         <div><dt>Direction</dt><dd>{% call m::hit(r) %}{% endcall %}</dd></div>
         {% else %}
-        <div><dt>Friday T_F</dt><dd>${{ crate::fmt::usd(r.t_f) }}</dd></div>
-        <div><dt>Sunday T_S</dt><dd>${{ crate::fmt::usd(r.t_s) }}</dd></div>
+        <div><dt>Friday close</dt><dd>${{ crate::fmt::usd(r.t_f) }}</dd></div>
+        <div><dt>Sunday price</dt><dd>${{ crate::fmt::usd(r.t_s) }}</dd></div>
         {% endif %}
       </dl>
       {% call m::failed(r) %}{% endcall %}

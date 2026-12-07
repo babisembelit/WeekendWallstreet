@@ -371,3 +371,14 @@ pre.math { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; backgr
 .copy-btn:hover { background: var(--hover); }
 .copy-btn[hidden] { display: none; }
 .embed-open { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+
+/* Column help: an (i) button in the header shows a short definition on hover, focus or tap. */
+.th-tip { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+.tip { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; }
+.tip:hover, .tip:focus-visible { color: var(--accent); background: var(--hover); }
+.tip .icon { width: 14px; height: 14px; }
+.tip-text { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: max-content; max-width: 240px; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.15); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s ease; }
+th.num .tip-text, th.has-tip:nth-last-child(2) .tip-text { left: auto; right: 0; }
+.th-tip:hover .tip-text, .tip:focus-visible + .tip-text, .tip:focus + .tip-text { opacity: 1; visibility: visible; }
+.th-tip.tip-off .tip-text { opacity: 0; visibility: hidden; }
+table.rows thead th.has-tip { overflow: visible; }

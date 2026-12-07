@@ -75,6 +75,17 @@
       last=y;
     },{passive:true});
   })();
+  // Esc hides an open column definition (it stays hidden until the pointer or focus leaves).
+  addEventListener("keydown",function(e){
+    if(e.key!=="Escape")return;
+    document.querySelectorAll(".th-tip").forEach(function(t){
+      if(t.matches(":hover")||t.contains(document.activeElement)){
+        t.classList.add("tip-off");
+        t.addEventListener("mouseleave",function(){t.classList.remove("tip-off")},{once:true});
+        t.addEventListener("focusout",function(){t.classList.remove("tip-off")},{once:true});
+      }
+    });
+  });
   document.querySelectorAll("[data-copy]").forEach(function(b){
     if(!navigator.clipboard)return;
     var s=b.querySelector("span"),code=b.parentNode.querySelector("code"),t;
