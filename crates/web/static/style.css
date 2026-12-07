@@ -257,6 +257,8 @@ table.compact tbody th { min-width: 0; }
 .card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; }
 .card dt { font-size: 12px; color: var(--muted); }
 .card dd { margin: 0; white-space: nowrap; font-size: 14px; }
+.card dl .wide { grid-column: 1 / -1; }
+.card dl .wide dd { font-size: 16px; font-weight: 700; }
 .card .failed { margin: 0; font-size: 12px; color: var(--muted); }
 .card .trail { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
 .card .trail span { white-space: nowrap; }
@@ -364,11 +366,12 @@ pre.math { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; backgr
 .tip-text { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: max-content; max-width: 240px; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.15); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s ease; }
 th.num .tip-text, th.has-tip:nth-last-child(2) .tip-text { left: auto; right: 0; }
 .th-tip:hover .tip-text, .tip:focus-visible + .tip-text, .tip:focus + .tip-text { opacity: 1; visibility: visible; }
+.th-tip.tip-on .tip-text { opacity: 1; visibility: visible; }
 .th-tip.tip-off .tip-text { opacity: 0; visibility: hidden; }
 table.rows thead th.has-tip { overflow: visible; }
 
 /* Summary panel on weekend pages (design row 15) */
-.sum { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 12px 32px -16px rgba(16,24,40,.16); }
+.sum { display: grid; gap: 0; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 12px 32px -16px rgba(16,24,40,.16); }
 :root[data-theme="dark"] .sum { box-shadow: none; }
 .sum p, .sum h2, .sum h3, .sum ol, .sum ul { margin: 0; }
 .sum-main, .sum-side { padding: clamp(20px, 4vw, 32px); display: flex; flex-direction: column; gap: 20px; min-width: 0; }

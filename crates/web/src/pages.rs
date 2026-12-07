@@ -248,10 +248,23 @@ impl WeekendPage {
 
     /// One honest sentence on whether the trust label helped this weekend.
     pub fn helped_sentence(&self) -> &'static str {
-        match self.label_helped() {
-            Some(true) => "This weekend Signal did better.",
-            Some(false) => "This weekend Signal did no better than Noise.",
-            None => "Too few scored stocks in one group to compare this weekend.",
+        let (Some(s), Some(n)) = (self.signal.skill(), self.noise.skill()) else {
+            return "Too few scored stocks in one group to compare this weekend.";
+        };
+        // Both below the naive guess: say so, rather than call the lesser loss "better".
+        if s <= 0.0 && n <= 0.0 {
+            return if s > n {
+                "This weekend Signal lost less than Noise, but both did worse than the naive guess."
+            } else if n > s {
+                "This weekend Noise lost less than Signal, and both did worse than the naive guess."
+            } else {
+                "This weekend Signal and Noise did equally, and both did worse than the naive guess."
+            };
+        }
+        if s > n {
+            "This weekend Signal did better."
+        } else {
+            "This weekend Signal did no better than Noise."
         }
     }
 }

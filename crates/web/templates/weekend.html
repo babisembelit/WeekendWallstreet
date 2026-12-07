@@ -83,7 +83,7 @@
         <tr><th scope="row">Direction right</th><td>{{ crate::fmt::rate(signal.direction_accuracy()) }}</td><td>{{ crate::fmt::rate(noise.direction_accuracy()) }}</td></tr>
       </tbody>
     </table>
-    <p class="helped-say">{{ self.helped_sentence() }}{% if self.period() == "holdout" %} Over the whole holdout it did not.{% endif %} <a href="/scorecard">See the scorecard</a></p>
+    <p class="helped-say">{{ self.helped_sentence() }}{% if self.period() == "holdout" %} Over the whole holdout, Signal did not do better than Noise.{% endif %} <a href="/scorecard">See the scorecard</a></p>
     <a class="see-all" href="#forecasts">See all {{ rows.len() }} scored forecasts <span aria-hidden="true">↓</span></a>
     {% else %}
     {% let (from_signal, movers) = self.movers() %}
@@ -199,7 +199,7 @@
         <span class="right"><span class="label {{ r.label }}">{{ r.label }}</span>{% call m::chevron() %}{% endcall %}</span>
       </div>
       <dl>
-        <div><dt>Forecast</dt><dd class="{{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</dd></div>
+        <div{% if !scored %} class="wide"{% endif %}><dt>Forecast</dt><dd class="{{ crate::fmt::sign_class_of(r.implied_gap) }}">{{ crate::fmt::pct(r.implied_gap) }}</dd></div>
         {% if scored %}
         <div><dt>Actual move</dt><dd class="{{ crate::fmt::sign_class(r.actual_gap) }}">{{ crate::fmt::opct(r.actual_gap) }}</dd></div>
         <div><dt>Error</dt><dd>{{ crate::fmt::rate(r.abs_error) }}</dd></div>

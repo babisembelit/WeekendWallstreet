@@ -75,9 +75,21 @@
       last=y;
     },{passive:true});
   })();
+  // Column definitions: tap or click toggles one open (iOS doesn't focus a tapped
+  // button, so hover/focus alone never shows it there); outside click closes it.
+  function closeTips(except){
+    document.querySelectorAll(".th-tip.tip-on").forEach(function(t){if(t!==except)t.classList.remove("tip-on")});
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest(".tip");
+    if(!b){closeTips(null);return;}
+    var t=b.parentNode;closeTips(t);
+    t.classList.remove("tip-off");t.classList.toggle("tip-on");
+  });
   // Esc hides an open column definition (it stays hidden until the pointer or focus leaves).
   addEventListener("keydown",function(e){
     if(e.key!=="Escape")return;
+    closeTips(null);
     document.querySelectorAll(".th-tip").forEach(function(t){
       if(t.matches(":hover")||t.contains(document.activeElement)){
         t.classList.add("tip-off");
