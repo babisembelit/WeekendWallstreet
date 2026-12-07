@@ -183,7 +183,7 @@ impl WeekendPage {
             }
         }
         // Stable sort keeps first-seen order on ties.
-        counts.sort_by(|a, b| b.1.cmp(&a.1));
+        counts.sort_by_key(|c| std::cmp::Reverse(c.1));
         let words: Vec<&str> = counts
             .iter()
             .take(2)
@@ -217,7 +217,13 @@ impl WeekendPage {
         if s < 0.0 {
             return Some(format!("{pct:.0}% larger than"));
         }
-        for (v, w) in [(0.5, "half"), (1.0 / 3.0, "a third"), (0.25, "a quarter"), (0.2, "a fifth"), (0.1, "a tenth")] {
+        for (v, w) in [
+            (0.5, "half"),
+            (1.0 / 3.0, "a third"),
+            (0.25, "a quarter"),
+            (0.2, "a fifth"),
+            (0.1, "a tenth"),
+        ] {
             if (a - v).abs() <= 0.02 {
                 return Some(format!("{w} smaller than"));
             }
@@ -236,7 +242,8 @@ impl WeekendPage {
 
     /// Bar widths for mean error: (forecast, naive), scaled to the larger.
     pub fn err_widths(&self) -> (f64, f64) {
-        let (Some(f), Some(n)) = (self.all.mean_abs_error(), self.all.mean_naive_abs_error()) else {
+        let (Some(f), Some(n)) = (self.all.mean_abs_error(), self.all.mean_naive_abs_error())
+        else {
             return (0.0, 0.0);
         };
         let m = f.max(n);
