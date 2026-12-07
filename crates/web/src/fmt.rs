@@ -92,6 +92,18 @@ pub fn step(t: impl Borrow<DateTime<Utc>>) -> String {
     format!("{} ET", t.format("%a %-d %b %H:%M"))
 }
 
+/// Inline style for a move bar's fill on a fixed ±10% scale: half the track
+/// is 10%, anything larger fills to the end. Anchored at the centre.
+pub fn bar_fill(x: impl Borrow<f64>) -> String {
+    let x = *x.borrow();
+    if !x.is_finite() {
+        return "width:0".into();
+    }
+    let w = (x.abs() / 0.10).min(1.0) * 50.0;
+    let side = if x < 0.0 { "right" } else { "left" };
+    format!("{side}:50%;width:{w:.1}%")
+}
+
 /// "Fri 20 Nov 2026"
 pub fn day(d: impl Borrow<NaiveDate>) -> String {
     let d = d.borrow();
@@ -153,5 +165,7 @@ mod tests {
         let t: DateTime<Utc> = "2026-11-23T01:00:00Z".parse().unwrap();
         assert_eq!(et(t), "Sun 22 Nov 2026, 8:00 pm ET");
         assert_eq!(step(t), "Sun 22 Nov 20:00 ET");
+        assert_eq!(bar_fill(0.05), "left:50%;width:25.0%");
+        assert_eq!(bar_fill(-0.2), "right:50%;width:50.0%");
     }
 }
