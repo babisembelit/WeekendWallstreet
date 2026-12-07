@@ -112,6 +112,150 @@ impl WeekendPage {
     }
 }
 
+/// A move smaller than this counts as flat (the scoring deadband, 0.25%).
+pub const NEAR_ZERO: f64 = 0.0025;
+
+/// One row of the summary panel's "Biggest moves" list.
+pub struct Mover {
+    pub symbol: String,
+    pub name: String,
+    pub gap: f64,
+    /// Bar length, percent of the largest of the list.
+    pub width: f64,
+}
+
+/// Summary panel (design row 15).
+impl WeekendPage {
+    /// The 4 largest Signal moves by |ĝ|; if there is no Signal row, the 4
+    /// largest overall. The bool says whether they are Signal.
+    pub fn movers(&self) -> (bool, Vec<Mover>) {
+        let signal: Vec<&Row> = self.rows.iter().filter(|r| r.label == "signal").collect();
+        let from_signal = !signal.is_empty();
+        let mut pick: Vec<&Row> = if from_signal {
+            signal
+        } else {
+            self.rows.iter().collect()
+        };
+        pick.retain(|r| r.implied_gap.is_finite());
+        pick.sort_by(|a, b| b.implied_gap.abs().total_cmp(&a.implied_gap.abs()));
+        pick.truncate(4);
+        let max = pick.first().map(|r| r.implied_gap.abs()).unwrap_or(0.0);
+        let movers = pick
+            .into_iter()
+            .map(|r| Mover {
+                symbol: r.symbol.clone(),
+                name: r.name.clone(),
+                gap: r.implied_gap,
+                width: if max > 0.0 {
+                    (r.implied_gap.abs() / max * 100.0).max(2.0)
+                } else {
+                    0.0
+                },
+            })
+            .collect();
+        (from_signal, movers)
+    }
+
+    /// Signal rows pointing up, down, or flat (|ĝ| under the deadband).
+    pub fn signal_dirs(&self) -> (usize, usize, usize) {
+        let mut d = (0, 0, 0);
+        for r in self.rows.iter().filter(|r| r.label == "signal") {
+            if r.implied_gap >= NEAR_ZERO {
+                d.0 += 1;
+            } else if r.implied_gap <= -NEAR_ZERO {
+                d.1 += 1;
+            } else {
+                d.2 += 1;
+            }
+        }
+        d
+    }
+
+    /// Why Noise rows are Noise, in words: the 1–2 most common failed gates.
+    pub fn noise_reason(&self) -> String {
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        for r in self.rows.iter().filter(|r| r.label != "signal") {
+            for g in r.failed_gates.iter().flatten() {
+                match counts.iter_mut().find(|(k, _)| k == g) {
+                    Some(c) => c.1 += 1,
+                    None => counts.push((g.clone(), 1)),
+                }
+            }
+        }
+        // Stable sort keeps first-seen order on ties.
+        counts.sort_by(|a, b| b.1.cmp(&a.1));
+        let words: Vec<&str> = counts
+            .iter()
+            .take(2)
+            .map(|(g, _)| match g.as_str() {
+                "volume" => "thin volume",
+                "depth" => "shallow pools",
+                "active_hours" => "few active hours",
+                "disagreement" => "pools disagree",
+                "staleness" => "stale prices",
+                "max_move" => "broken candles",
+                _ => "other checks",
+            })
+            .collect();
+        match words.as_slice() {
+            [] => "too thin or stale to trust".into(),
+            [a] => format!("mostly {a}"),
+            [a, b] => format!("mostly {a} or {b}"),
+            _ => unreachable!(),
+        }
+    }
+
+    /// "a third smaller", "12% larger": how the forecast's error compares
+    /// with the naive guess, from skill = 1 − error / naive error.
+    pub fn skill_phrase(&self) -> Option<String> {
+        let s = self.all.skill()?;
+        let a = s.abs();
+        let pct = (a * 100.0).round();
+        if pct == 0.0 {
+            return Some("the same size as".into());
+        }
+        if s < 0.0 {
+            return Some(format!("{pct:.0}% larger than"));
+        }
+        for (v, w) in [(0.5, "half"), (1.0 / 3.0, "a third"), (0.25, "a quarter"), (0.2, "a fifth"), (0.1, "a tenth")] {
+            if (a - v).abs() <= 0.02 {
+                return Some(format!("{w} smaller than"));
+            }
+        }
+        Some(format!("{pct:.0}% smaller than"))
+    }
+
+    pub fn wrong(&self) -> usize {
+        self.all.with_direction - self.all.hits
+    }
+
+    /// Percent widths of the right/wrong split.
+    pub fn right_width(&self) -> f64 {
+        self.all.direction_accuracy().unwrap_or(0.0) * 100.0
+    }
+
+    /// Bar widths for mean error: (forecast, naive), scaled to the larger.
+    pub fn err_widths(&self) -> (f64, f64) {
+        let (Some(f), Some(n)) = (self.all.mean_abs_error(), self.all.mean_naive_abs_error()) else {
+            return (0.0, 0.0);
+        };
+        let m = f.max(n);
+        if m <= 0.0 {
+            return (0.0, 0.0);
+        }
+        (f / m * 100.0, n / m * 100.0)
+    }
+
+    /// One honest sentence on whether the trust label helped this weekend.
+    pub fn helped_sentence(&self) -> &'static str {
+        match self.label_helped() {
+            Some(true) => "This weekend Signal did better.",
+            Some(false) => "This weekend Signal did no better than Noise.",
+            None => "Too few scored stocks in one group to compare this weekend.",
+        }
+    }
+}
+
 fn label_rank(l: &str) -> u8 {
     match l {
         "signal" => 0,

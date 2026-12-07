@@ -23,71 +23,110 @@
     {% if !scored %}<span class="tag">Awaiting score</span>{% endif %}
   </p>
   <h1>Weekend of {{ crate::fmt::day(w.friday_date) }}</h1>
-  {% if scored %}
-  {% let sk = all.skill() %}
-  <p class="lead">{% if self.beat_naive() %}The weekend prices beat the naive guess: skill <strong class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</strong>, direction right on <strong>{{ all.hits }} of {{ all.with_direction }}</strong> stocks.{% else %}The weekend prices did not beat the naive guess this time: skill <span class="{{ crate::fmt::sign_class(sk) }}">{{ crate::fmt::skill(sk) }}</span>, direction right on {{ all.hits }} of {{ all.with_direction }} stocks.{% endif %}</p>
-  <p class="lede sub">
-    Each stock's forecast is its token's weekend move on Solana, frozen at the Sunday cutoff. It is
-    scored against the actual move, to where the token re-pegged after Monday's open. The naive guess
-    is "no move"; skill above zero beats it.
-  </p>
-  {% else %}
-  <p class="lead"><strong class="pass">{{ n_signal }} of {{ rows.len() }}</strong> weekend prices passed every trust gate. Read those as a preview of Monday{% if n_noise > 0 %}; treat the other {{ n_noise }} as noise{% endif %}.{% if n_mixed > 0 %} {{ n_mixed }} more passed the gates but have a weak track record.{% endif %}</p>
-  <p class="lede sub">
-    How far each tokenized stock moved on Solana while its market was shut. Mint and redeem
-    resume at Monday's open, and arbitrage pulls each token back to its stock. Signal rows are the
-    ones whose weekend trading passed every trust gate.
-  </p>
-  {% endif %}
-  <ol class="strip" aria-label="This weekend so far">
-    <li class="done">
-      <span class="badge">{% call m::check() %}{% endcall %}</span>
-      <div><p class="t"><span class="vh">Done: </span>Weekend priced</p><p class="when">{{ crate::fmt::step(w.friday_close_at) }}</p><p class="sub">to {{ crate::fmt::step(w.cutoff_at) }} cutoff</p></div>
-    </li>
-    <li class="done">
-      <span class="badge">{% call m::check() %}{% endcall %}</span>
-      {% if w.is_live() %}
-      <div><p class="t"><span class="vh">Done: </span>Forecast frozen</p><p class="when">{{ crate::fmt::step(self.frozen_at()) }}</p><p class="sub">{% if w.anchor.is_some() %}fingerprint written on Solana{% else %}fingerprint pending{% endif %}</p></div>
-      {% else %}
-      <div><p class="t"><span class="vh">Done: </span>Forecast</p><p class="when">{{ crate::fmt::step(w.cutoff_at) }}</p><p class="sub">backtested from cutoff prices</p></div>
-      {% endif %}
-    </li>
-    <li class="{% if scored %}done{% else %}next{% endif %}">
-      <span class="badge">{% if scored %}{% call m::check() %}{% endcall %}{% else %}3{% endif %}</span>
-      <div><p class="t"><span class="vh">{% if scored %}Done: {% else %}Next: {% endif %}</span>Scored</p><p class="when">{{ crate::fmt::step(self.scored_at()) }}</p><p class="sub">against the token after the open</p></div>
-    </li>
-  </ol>
-  {% if let Some(a) = w.anchor %}
-  <p class="anchor">
-    Fingerprint <code title="{{ a.scheme }} sha256:{{ a.hash }}">sha256 {{ a.short_hash() }}…</code>
-    · written on {{ a.network() }} {{ crate::fmt::et(a.anchored_at) }}
-    · <a href="{{ a.explorer_url() }}" rel="noopener">transaction</a>
-    · <a href="/methodology#verify">how to verify</a>
-  </p>
-  {% endif %}
+  <p class="lede sub">{% if scored %}Each forecast is its token's weekend move on Solana, frozen at the Sunday cutoff and scored against where the token re-pegged after Monday's open.{% else %}How far each tokenized stock moved on Solana while its market was shut, frozen at the Sunday cutoff.{% endif %} <a href="/methodology">How to read this</a></p>
 </section>
 
-{% if scored %}
-<section class="tiles" aria-label="Summary">
-  <div class="tile">
-    <p class="k">Skill vs naive guess</p>
-    <p class="v">{{ crate::fmt::skill(all.skill()) }}</p>
-    <p class="s">all {{ all.scored }} scored · Signal {{ crate::fmt::skill(signal.skill()) }} · Noise {{ crate::fmt::skill(noise.skill()) }}</p>
+<section class="sum" aria-labelledby="sum-h">
+  <div class="sum-main">
+    {% if scored %}
+    <h2 id="sum-h" class="cap">This weekend's result</h2>
+    <p class="lead">The weekend prices {% if self.beat_naive() %}<span class="up">beat the naive guess.</span>{% else %}<span class="down">did not beat the naive guess.</span>{% endif %}</p>
+    {% if let Some(ph) = self.skill_phrase() %}
+    <p class="sum-sub">Skill <strong class="{{ crate::fmt::sign_class(all.skill()) }}">{{ crate::fmt::skill(all.skill()) }}</strong>: the forecast's errors were about {{ ph }} assuming no move at all.</p>
+    {% endif %}
+    <div class="metrics">
+      <div class="metric">
+        <p class="m-k">Direction right</p>
+        <p class="m-v">{{ all.hits }} of {{ all.with_direction }} <span>{{ crate::fmt::rate(all.direction_accuracy()) }}</span></p>
+        <div class="split thin" role="img" aria-label="{{ all.hits }} right, {{ self.wrong() }} wrong"><span class="right" style="flex-grow:{{ all.hits }}"></span><span class="wrong" style="flex-grow:{{ self.wrong() }}"></span></div>
+        <p class="m-s">{{ all.hits }} right · {{ self.wrong() }} wrong</p>
+      </div>
+      {% let (fw, nw) = self.err_widths() %}
+      <div class="metric">
+        <p class="m-k">Mean error</p>
+        <div class="errs">
+          <span>Forecast</span><span class="bar"><span class="f" style="width:{{ "{:.1}"|format(fw) }}%"></span></span><span class="n">{{ crate::fmt::rate(all.mean_abs_error()) }}</span>
+          <span>Naive guess</span><span class="bar"><span class="g" style="width:{{ "{:.1}"|format(nw) }}%"></span></span><span class="n">{{ crate::fmt::rate(all.mean_naive_abs_error()) }}</span>
+        </div>
+        <p class="m-s">Lower is better. Naive guess: the token goes back to Friday's price.</p>
+      </div>
+    </div>
+    {% else %}
+    <h2 id="sum-h" class="cap">This weekend's answer</h2>
+    <p class="lead"><span class="pass">{{ n_signal }} of {{ rows.len() }}</span> weekend prices passed every trust gate.</p>
+    <p class="sum-sub">Read those as a preview of Monday's open.{% if n_noise > 0 %} Treat the other {{ n_noise }} as noise.{% endif %}</p>
+    <div class="split" role="img" aria-label="{{ n_signal }} Signal, {{ n_noise }} Noise">{% if n_signal > 0 %}<span class="sig" style="flex-grow:{{ n_signal }}"></span>{% endif %}{% if n_noise > 0 %}<span class="noi" style="flex-grow:{{ n_noise }}"></span>{% endif %}</div>
+    <ul class="sum-legend">
+      <li><span class="dot-k signal"></span><span class="c">{{ n_signal }}</span> <span class="l">Signal</span><p>passed every trust gate</p></li>
+      <li><span class="dot-k noise"></span><span class="c">{{ n_noise }}</span> <span class="l">Noise</span><p>{{ self.noise_reason() }}</p></li>
+    </ul>
+    {% let (up, down, flat) = self.signal_dirs() %}
+    {% if n_signal > 0 %}
+    <div class="points">
+      <span>Signal stocks point</span>
+      <span class="pill up"><span aria-hidden="true">▲</span> {{ up }} up</span>
+      <span class="pill down"><span aria-hidden="true">▼</span> {{ down }} down</span>
+      <span class="pill flat">{{ flat }} flat</span>
+    </div>
+    {% endif %}
+    {% endif %}
   </div>
-  <div class="tile">
-    <p class="k">Direction right</p>
-    <p class="v">{{ crate::fmt::rate(all.direction_accuracy()) }}</p>
-    <p class="s">{{ all.hits }} of {{ all.with_direction }} · Signal {{ crate::fmt::rate(signal.direction_accuracy()) }} · Noise {{ crate::fmt::rate(noise.direction_accuracy()) }}</p>
+
+  <div class="sum-side">
+    {% if scored %}
+    <h3 class="cap">Did the trust label help?</h3>
+    <table class="helped">
+      <thead><tr><th scope="col"><span class="vh">Measure</span></th><th scope="col"><span class="dot-k signal"></span>Signal</th><th scope="col"><span class="dot-k noise"></span>Noise</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Stocks</th><td>{{ signal.scored }}</td><td>{{ noise.scored }}</td></tr>
+        <tr><th scope="row">Skill</th><td class="{{ crate::fmt::sign_class(signal.skill()) }}">{{ crate::fmt::skill(signal.skill()) }}</td><td class="{{ crate::fmt::sign_class(noise.skill()) }}">{{ crate::fmt::skill(noise.skill()) }}</td></tr>
+        <tr><th scope="row">Direction right</th><td>{{ crate::fmt::rate(signal.direction_accuracy()) }}</td><td>{{ crate::fmt::rate(noise.direction_accuracy()) }}</td></tr>
+      </tbody>
+    </table>
+    <p class="helped-say">{{ self.helped_sentence() }}{% if self.period() == "holdout" %} Over the whole holdout it did not.{% endif %} <a href="/scorecard">See the scorecard</a></p>
+    <a class="see-all" href="#forecasts">See all {{ rows.len() }} scored forecasts <span aria-hidden="true">↓</span></a>
+    {% else %}
+    {% let (from_signal, movers) = self.movers() %}
+    <h3 class="cap">{% if from_signal %}Biggest Signal moves{% else %}Biggest moves (all Noise){% endif %}</h3>
+    <ol class="movers">
+      {% for mv in movers %}
+      <li>
+        <div class="mv-row">
+          <div class="mv-id"><a class="sym stretch" href="/stocks/{{ mv.symbol }}">{{ mv.symbol }}</a><span class="name">{{ mv.name }}</span></div>
+          <span class="mv-g {{ crate::fmt::sign_class_of(mv.gap) }}">{{ crate::fmt::pct(mv.gap) }}</span>
+        </div>
+        <span class="mv-bar {{ crate::fmt::sign_class_of(mv.gap) }}"><span style="width:{{ "{:.1}"|format(mv.width) }}%"></span></span>
+      </li>
+      {% endfor %}
+    </ol>
+    <a class="see-all" href="#forecasts">See all {{ rows.len() }} forecasts <span aria-hidden="true">↓</span></a>
+    {% endif %}
   </div>
-  <div class="tile">
-    <p class="k">Mean error</p>
-    <p class="v">{{ crate::fmt::rate(all.mean_abs_error()) }}</p>
-    <p class="s">naive guess {{ crate::fmt::rate(all.mean_naive_abs_error()) }}</p>
+
+  <div class="sum-foot">
+    <ol class="tl" aria-label="This weekend so far">
+      <li class="done">
+        <span class="tl-dot">{% call m::check() %}{% endcall %}</span>
+        <p class="t"><span class="vh">Done: </span>Weekend priced</p><p class="when">{{ crate::fmt::step(w.friday_close_at) }}</p><p class="sub">to {{ crate::fmt::step(w.cutoff_at) }} cutoff</p>
+      </li>
+      <li class="done">
+        <span class="tl-dot">{% call m::check() %}{% endcall %}</span>
+        {% if w.is_live() %}
+        <p class="t"><span class="vh">Done: </span>Forecast frozen</p><p class="when">{{ crate::fmt::step(self.frozen_at()) }}</p><p class="sub">{% if w.anchor.is_some() %}fingerprint written on Solana{% else %}fingerprint pending{% endif %}</p>
+        {% else %}
+        <p class="t"><span class="vh">Done: </span>Forecast</p><p class="when">{{ crate::fmt::step(w.cutoff_at) }}</p><p class="sub">backtested from cutoff prices</p>
+        {% endif %}
+      </li>
+      <li class="{% if scored %}done{% else %}next{% endif %}">
+        <span class="tl-dot">{% if scored %}{% call m::check() %}{% endcall %}{% else %}3{% endif %}</span>
+        <p class="t"><span class="vh">{% if scored %}Done: {% else %}Next: {% endif %}</span>Scored</p><p class="when">{{ crate::fmt::step(self.scored_at()) }}</p><p class="sub">against the token after the open</p>
+      </li>
+    </ol>
+    {% if let Some(a) = w.anchor %}
+    <p class="fp"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Fingerprint <code title="{{ a.scheme }} sha256:{{ a.hash }}">sha256 {{ a.short_hash() }}…</code> on {{ a.network() }}, {{ crate::fmt::et(a.anchored_at) }}</span> <a href="{{ a.explorer_url() }}" rel="noopener">Transaction</a> <a href="/methodology#verify">How to verify</a></p>
+    {% endif %}
   </div>
 </section>
-{% if self.label_helped() == Some(false) %}
-<div class="verdict">{% call m::info() %}{% endcall %}<p>This weekend the trust label did not pick out better forecasts: Noise stocks scored at least as well as Signal stocks.</p></div>
-{% endif %}
 
 {% if let Some(svg) = chart_svg %}
 <figure class="chart-box">
@@ -108,17 +147,10 @@
   {% call m::embed(self.embed_src(), self.embed_alt()) %}{% endcall %}
 </figure>
 {% endif %}
-{% else %}
-<section class="tiles" aria-label="Summary">
-  <div class="tile"><p class="k"><span class="dot-k signal"></span>Signal</p><p class="v">{{ n_signal }}</p><p class="s">passed every trust gate</p></div>
-  {% if n_mixed > 0 %}<div class="tile"><p class="k"><span class="dot-k mixed"></span>Mixed</p><p class="v">{{ n_mixed }}</p><p class="s">weak track record</p></div>{% endif %}
-  <div class="tile"><p class="k"><span class="dot-k noise"></span>Noise</p><p class="v">{{ n_noise }}</p><p class="s">too thin or stale to trust</p></div>
-</section>
-{% endif %}
 
 <section class="{% if scored %}bp-960{% else %}bp-760{% endif %}"{% if n_noise > 0 %} data-fold{% endif %}>
   <div class="table-head">
-    <h2>{% if scored %}Every forecast, scored{% else %}Every forecast{% endif %}</h2>
+    <h2 id="forecasts">{% if scored %}Every forecast, scored{% else %}Every forecast{% endif %}</h2>
     <p class="note">Token prices in USD. <a href="https://www.coingecko.com/en/api/" rel="noopener">Powered by Coingecko API</a></p>
   </div>
   <div class="table-scroll">
