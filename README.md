@@ -9,6 +9,9 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 **Live app:** https://app.weekendwallstreet.workers.dev
 (scorecard, weekend pages and methodology; [JSON API](#website-cloudflare-worker) under the same host).
 
+**Demo video (2:19):** https://youtu.be/imEsbQibftU  
+**Write-up:** [docs/submission.md](docs/submission.md)
+
 > **How this differs from the Builder Kit.** The Long Tail Builder Kit's "Tokenized
 > stocks on Solana" recipe is a market-structure snapshot: how much of each stock is
 > tokenized, every issuer side by side, and where each trades on Solana. Weekend Wall
@@ -18,14 +21,31 @@ track record is public, misses included. Every number comes from CoinGecko oncha
 > record, with headline results from a holdout period it was never tuned on, misses
 > included.
 
-> **Status:** MVP live for the Long Tail hackathon (submission 15 Dec 2026, 23:59 UTC).
-> Parameters are final and the holdout has run once (see *Method*). The demo is the **live** weekend of 12–13 Dec 2026, frozen before the
-> open and scored on Mon 14 Dec (see *Demo weekend rule*). Backtest forecasts are
-> labelled "backtested"; the immutability guarantee (N-1) applies to live forecasts.
+> **Status:** live, built for the Long Tail hackathon. Parameters are final and the holdout
+> has run once (see *Method*). The first live weekend (5–6 Dec 2026) was frozen before the
+> open and scored after it: direction right on 13 of 30 (43.3%), skill 0.00, no better than
+> the naive guess. Backtest forecasts are labelled "backtested"; the immutability guarantee
+> (N-1) applies to live forecasts.
 >
 > Monday is scored on the token's own price after the open (T_M), not on an equity
 > open: no free equities source allows showing its prices publicly. No equity price is
 > fetched, stored or shown (N-9); CoinGecko is the only data source.
+
+## Screenshots
+
+**Holdout scorecard:** 22 weekends the method was never tuned on.
+
+![Holdout scorecard: skill +0.09, direction right 63.2% on 601 forecasts, with results by weekend and by stock](docs/screenshots/scorecard-holdout.png)
+
+**First live weekend, 5–6 Dec 2026:** a weak one, shown as it is.
+
+![Live weekends on the scorecard: skill 0.00, direction right 43.3%](docs/screenshots/scorecard-live.png)
+
+![Weekend of 4 Dec 2026: forecast against outcome chart, then the first rows of the scored table](docs/screenshots/weekend-2026-12-04.png)
+
+**Methodology:** where each price comes from and how it is scored.
+
+![Methodology page: prices, CoinGecko endpoints, and the forecast and skill formulas](docs/screenshots/methodology-prices.png)
 
 ## Try it: replay a weekend (no API key, no database)
 
@@ -289,6 +309,9 @@ to the backtested weekend of Fri 20 Nov – Mon 23 Nov 2026, the most recent wee
 accuracy. Every weekend is shown on the scorecard; the demo weekend is only the one
 walked through in the video.
 
+The submission went in on 10 Dec, before the 12–13 Dec weekend, so the video uses the first
+fallback: the 5–6 Dec live dry run.
+
 ## CoinGecko usage
 
 CoinGecko is the only data source. Every price, forecast and score comes from CoinGecko
@@ -343,13 +366,13 @@ token re-pegs once arbitrage resumes.
 - **Prices are per token.** Every candle is requested for the xStock's own mint
   (`token=<mint>`), so a pool's price is the stock token's USD price whichever side
   of the pool it is on.
-- **Each live forecast is anchored on Solana.** Right after the Sunday forecast is
-  frozen, `wws anchor` writes its SHA-256 hash to Solana devnet in an SPL Memo
+- **Each live forecast is anchored on Solana.** After the Sunday forecast is
+  frozen, and before Monday's open, `wws anchor` writes its SHA-256 hash to Solana devnet in an SPL Memo
   transaction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), signed by a
   dedicated fee-payer wallet. The memo reads
   `Weekend Wall Street forecast <friday_date> wws-forecast-v1 sha256:<hash>`. Anyone can
   rebuild the hash from the site's JSON API and compare: the forecast can't have
-  changed after the cutoff without the hash changing. Running `wws anchor --weekend X`
+  changed since the memo was written without the hash changing. Running `wws anchor --weekend X`
   again re-checks the memo onchain against the stored forecast. The transaction is
   built by hand (legacy message, ed25519 signature), not with the Solana SDK.
 - **Hash recipe** (`wws-forecast-v1`): SHA-256 over
