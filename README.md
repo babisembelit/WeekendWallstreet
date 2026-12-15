@@ -310,7 +310,9 @@ accuracy. Every weekend is shown on the scorecard; the demo weekend is only the 
 walked through in the video.
 
 The submission went in on 10 Dec, before the 12–13 Dec weekend, so the video uses the first
-fallback: the 5–6 Dec live dry run.
+fallback: the 5–6 Dec live dry run. The 12–13 Dec weekend was then missed live: GitHub
+started the forecast job about 14 hours late, after Monday's open, so it was not frozen.
+A replay with the same code on pre-cutoff data is in the write-up, labelled as a replay.
 
 ## CoinGecko usage
 

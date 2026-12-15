@@ -68,7 +68,14 @@ figures are in-sample and shown separately, labelled as such.)
 | Weekend | Forecasts | Skill | Direction right |
 |---|---|---|---|
 | 5–6 Dec (dry run) | 39 (31 scored) | 0.00 | 43.3% (13 of 30) |
-| 12–13 Dec | Pending | Scored Mon 14 Dec | See the [scorecard](https://app.weekendwallstreet.workers.dev/scorecard) |
+| 12–13 Dec (replay, not live) | 31 (all scored) | −0.17 (Signal +0.02) | 60.0% (15 of 25); Signal 72.2% (13 of 18) |
+
+The 12–13 Dec weekend was not frozen live. GitHub started the Sunday forecast job about
+14 hours late, after Monday's open, and the program refused to publish it (rule N-1), as
+designed. The row above is a replay run on 15 Dec with the same code and parameters,
+using only candles from before the Sunday cutoff, so it shows the model on that weekend
+but is not a live result. The schedule now has backup runs every few hours until the
+open, so one late start no longer misses a weekend.
 
 ## How it uses CoinGecko
 

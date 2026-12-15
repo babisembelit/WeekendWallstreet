@@ -114,6 +114,17 @@ pub async fn forecast(
     let past = now >= w.next_open_at;
     if !o.dry_run {
         if past {
+            // A late backup run after an earlier run froze the weekend: nothing to do.
+            if let Some(lw) = live::live_weekend(client, w.id.0).await? {
+                return Ok(ForecastSummary {
+                    weekend: Some(w.id.0),
+                    fetch: FetchStats::default(),
+                    outcomes: Vec::new(),
+                    published: Some(Published::Already {
+                        forecasts: lw.rows.len() as i64,
+                    }),
+                });
+            }
             bail!(
                 "the {} weekend's Monday open has passed; a live forecast can't be published \
                  after it (N-1). Use --dry-run to look at it",

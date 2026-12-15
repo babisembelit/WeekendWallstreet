@@ -1,12 +1,19 @@
 name: forecast
 # Freezes the live Sunday forecast (N-1). The cutoff (8 pm ET) is fixed in code;
 # the job starts early and `wws forecast` waits for the cutoff candle to close.
-# Cron is UTC and scheduled runs can start late or be skipped, so a second run
-# follows; it finds the weekend already published and writes nothing.
+# Cron is UTC and GitHub can start scheduled runs many hours late (14 h on
+# 14 Dec 2026), so backups follow every few hours until the Monday open
+# (14:30 UTC, EST). The first one to run freezes the weekend; the others find
+# it already published and write nothing, even if they start after the open.
 on:
   schedule:
     - cron: "45 0 * * 1"   # Sun 7:45 pm EST (8:45 pm EDT: after the cutoff, still fine)
     - cron: "20 1 * * 1"   # backup, Sun 8:20 pm EST
+    - cron: "0 4 * * 1"    # backups through Monday morning, all before the open
+    - cron: "0 7 * * 1"
+    - cron: "0 10 * * 1"
+    - cron: "0 12 * * 1"
+    - cron: "30 13 * * 1"
   workflow_dispatch:
     inputs:
       weekend:
